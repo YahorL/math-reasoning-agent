@@ -732,7 +732,7 @@ def build_poster(data, destination, snapshot_date):
     svg = destination / "research_poster.svg"
     svg.write_text("\n".join(line.rstrip() for line in svg.read_text().splitlines()) + "\n")
     with (destination / "plotted_data.csv").open("w") as stream:
-        writer = csv.DictWriter(stream, fieldnames=["panel", "series", "x", "y"])
+        writer = csv.DictWriter(stream, fieldnames=["panel", "series", "x", "y"], lineterminator="\n")
         writer.writeheader()
         writer.writerows(panels)
     plt.close(figure)
