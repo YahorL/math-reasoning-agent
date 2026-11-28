@@ -1,17 +1,16 @@
 """Build a source-linked, vector A0 research poster from completed RL experiments.
 
-Layout (three columns, no headline strip):
-  1 Setup | 2 Main results | 3 Why SFT failed (RFT fix) | 4 Controls
-  5 GRPO vs Dr. GRPO | 6 Training dynamics 0-512 | 7 Held-out accuracy every 16 updates
-  8 Longer training: development vs transfer | 9 What RL changes | 10 Problem level | 11 Test-time selection & takeaways
-Results from the November 15 jobs (SFT study, Dr. GRPO LR runs, AIME, dense replay) are read
-when their validated summaries exist; until then their cells read "..." (queued), never guessed.
+Story: outcome-reward gains, controlled training comparisons, then generalization,
+sampled coverage and inference cost. Only complete benchmark cohorts receive scores;
+unfinished checkpoint trajectories retain visible gaps. The recovered external
+MATH-500 voting cohort is validated separately in the original inference runtime.
 """
 
 import argparse
 import csv
 from datetime import date, datetime, timezone
 import json
+import math
 import os
 import textwrap
 
@@ -25,13 +24,44 @@ A0_MM = (1189, 841)
 METHODS = ("grpo", "dr_grpo")
 NAMES = {"baseline": "No RL", "grpo": "GRPO", "dr_grpo": "Dr. GRPO"}
 COLORS = {"baseline": "#747474", "grpo": "#0072B2", "dr_grpo": "#D55E00"}
-QUEUED = "..."
+QUEUED = "--"
 NEW_RESULTS = {"sft": "sft_study_20261115/summary.json", "drgrpo_lr": "drgrpo_lr_20261115/summary.json",
                "drgrpo_external": "drgrpo_lr_20261115/external/summary.json", "aime": "aime_checkpoints_20261115/summary.json",
                "dense": "dense_replay_20261115/curve.json", "intervals": "regrade_20261120/paired_intervals.json"}
 SFT_ARMS = {"gt_full": ("Human solutions", "Full"), "gt_lora": ("Human solutions", "LoRA r64"),
             "rft_full": ("RFT, unfiltered", "Full"), "rft_full_clean": ("RFT, clean endings", "Full"),
             "rft_lora_clean": ("RFT, clean endings", "LoRA r64")}
+
+
+def prepare_recovered(destination):
+    """Validate the recovered full benchmark in the original inference runtime."""
+    from src.evaluation.checkpoint_ablations import metrics
+    from src.evaluation.checkpoint_followup import control_rows, validate_condition, verify_campaign, verify_smoke
+    campaign = project_root() / "results/checkpoint_followup_20261115"
+    manifest = read(campaign / "campaign.json")
+    verify_campaign(manifest)
+    verify_smoke(campaign, manifest)
+    condition = next(c for c in manifest["conditions"] if c["key"] == "step512_math500_original_sampled")
+    rows, hashes = validate_condition(manifest, condition)
+    controls = control_rows(manifest, condition)
+    if len(rows) != 500 or len(controls) != 500 or any(
+            any(a[k] != b[k] for k in ("source_index", "problem", "reference_answer", "prompt_hash"))
+            for a, b in zip(rows, controls, strict=True)):
+        raise ValueError("Recovered MATH-500 cohort differs from its control")
+    result = {**{k: condition[k] for k in ("key", "dataset", "checkpoint", "prompt_variant", "temperature")},
+              **metrics(rows), "control_accuracy": sum(r["candidates"][0]["correct"] for r in controls) / 500,
+              "control_tokens": sum(r["candidates"][0]["generated_tokens"] for r in controls) / 500}
+    summary = read(campaign / "summary.json")
+    saved = next(r for r in summary["runs"] if r["key"] == condition["key"])
+    if any(saved[k] != result[k] for k in ("n", "selected_accuracy", "first_accuracy", "total_generated_tokens")):
+        raise ValueError("Recovered summary differs from raw candidates")
+    hashes.update(manifest["source_hashes"])
+    for path in (campaign / "campaign.json", campaign / "smoke_passed.json", campaign / "summary.json"):
+        hashes[str(path)] = digest(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps({"result": result, "sources": {
+        str(p): {"path": str(p), "sha256": sha} for p, sha in hashes.items()}}, indent=2) + "\n")
+    print("Validated recovered MATH-500 selection: 500 problems, eight candidates each")
 
 
 def transition_matrix(before, after):
@@ -55,8 +85,135 @@ def ecdf(values):
     return ordered, [(i + 1) / len(ordered) for i in range(len(ordered))]
 
 
+def sampled_diagnostics(rows, expected=100):
+    from src.evaluation.pilot_exploration import pass_at_k
+    if len(rows) != expected or len({r["source_index"] for r in rows}) != expected:
+        raise ValueError("Sampled diagnostics require a complete unique cohort")
+    candidates = [c for r in rows for c in r["candidates"]]
+    for row in rows:
+        if len(row["candidates"]) != 8 or any(type(c["correct"]) is not bool for c in row["candidates"]):
+            raise ValueError("Expected eight graded candidates per problem")
+        if row["num_correct"] != sum(c["correct"] for c in row["candidates"]):
+            raise ValueError("Saved correctness count differs from candidates")
+    counts = [r["num_correct"] for r in rows]
+    return {"n": expected, "responses": len(candidates),
+            "pass_at_k": {str(k): sum(pass_at_k(8, c, k) for c in counts) / expected for k in range(1, 9)},
+            "all_correct_rate": sum(c == 8 for c in counts) / expected,
+            "all_wrong_rate": sum(c == 0 for c in counts) / expected,
+            "lengths": [c["generated_tokens"] for c in candidates],
+            "avg_tokens": sum(c["generated_tokens"] for c in candidates) / len(candidates),
+            "truncation_rate": sum(c["truncated"] for c in candidates) / len(candidates)}
+
+
+def check_atlas_metric(records, section, label, cohort, value, key="accuracy"):
+    matches = [r for r in records if (r["section"], r["label"], r["cohort"]) == (section, label, cohort)]
+    if len(matches) != 1 or not math.isclose(matches[0]["metrics"][key], value, rel_tol=0, abs_tol=1e-12):
+        raise ValueError(f"Poster/atlas mismatch: {section}/{label}/{cohort}/{key}")
+
+
+def inference_choice_series(inference, saved):
+    temperatures = {}
+    for model in ("base", "step128", "step256", "step512"):
+        values = []
+        for temperature in (.4, .7, 1.):
+            matches = [r for r in inference if r["checkpoint"] == model and r["mode"] == "sampled"
+                       and r["temperature"] == temperature and r["cap"] == 3000]
+            if len(matches) != 1:
+                raise ValueError("Temperature plot requires one complete condition per point")
+            values.append(matches[0]["selected_accuracy"])
+        temperatures[model] = values
+    matches = [r for r in saved if r["checkpoint"] == "step256" and r["temperature"] == .4]
+    if len(matches) != 1:
+        raise ValueError("Selection plot requires the fixed step256 / T=0.4 condition")
+    rules = {}
+    for rule in ("first", "majority_first", "plurality"):
+        values = []
+        for k in (1, 2, 4, 8):
+            rows = [r for r in matches[0]["candidate_budgets"] if r["k"] == k and r["rule"] == rule]
+            if len(rows) != 1 or rows[0]["n"] != 100:
+                raise ValueError("Selection plot requires complete unique Dev100 budgets")
+            values.append(rows[0]["accuracy"])
+        rules[rule] = values
+    return {"temperature": temperatures, "selection": rules}
+
+
+def validate_atlas_reference(data, sources):
+    folder = project_root() / "docs/results_compendium"
+    atlas = read(folder / "results_ledger.json")
+    checked = []
+
+    def check(section, label, cohort, value, key="accuracy"):
+        check_atlas_metric(atlas["records"], section, label, cohort, value, key)
+        checked.append({"section": section, "label": label, "cohort": cohort, "metric": key})
+
+    for row in data["latest"]["runs"]:
+        check("Checkpoint transfer", row["model"], row["benchmark"], row["accuracy"])
+    for row in data["controls"]["greedy_controls"]:
+        if row["name"] in ("baseline", "sft", *METHODS):
+            check("Initial controls", row["name"], "dev300 greedy, common stop", row["accuracy"])
+    for row in data["external"]["runs"]:
+        if row["name"] in ("baseline", *METHODS):
+            check("Initial external transfer", row["name"], row["benchmark"], row["accuracy"])
+    for row in data["low"]["runs"] + data["high"]["runs"] + data["new"]["drgrpo_lr"]["runs"]:
+        if row["algorithm"] in METHODS:
+            check("Learning-rate controls", f"{row['algorithm']} LR={row['learning_rate']:g}", "dev300", row["accuracy"])
+    for source, section in (("reward", "Reward design"), ("exploration", "Training exploration")):
+        for row in data[source]["runs"]:
+            if row.get("settings", {}).get("seed", 0) == 0:
+                check(section, row["label"].removesuffix("_seed0"), "dev300 + sampled dev100", row["accuracy"])
+    for row in data["tuning"]["runs"]:
+        if row.get("settings", {}).get("seed", 0) == 0:
+            check("KL and clipping controls", row["label"], "dev300", row["accuracy"])
+    for row in data["extension"]["rows"]:
+        check("Training duration", f"GRPO LR=3e-6, update {row['step']}", "dev300 + sampled dev100", row["accuracy"])
+    for row in data["new"]["sft"]["arms"]:
+        if row["label"] in ("gt_full_original", "gt_full", "rft_full"):
+            for b in ("dev300", "math500", "gsm8k100", "aime"):
+                if b in row:
+                    check("Supervised and rejection-sampling fine-tuning", row["label"], b, row[b]["accuracy"])
+    for row in data["new"]["aime"]["runs"]:
+        check("AIME 2025 and 2026", row["model"], "pooled greedy", row["greedy"]["accuracy"])
+    for model, row in data["sampled_diagnostics"].items():
+        for k in (1, 4, 8):
+            check("Inference temperature and token budget", f"{model} sampled T=1 cap=3000", "dev100", row["pass_at_k"][str(k)], f"pass_at_{k}")
+    choices = inference_choice_series(data["inference"]["runs"], data["followup"]["saved"])
+    for model, values in choices["temperature"].items():
+        for temperature, value in zip((.4, .7, 1.), values):
+            check("Inference temperature and token budget", f"{model} sampled T={temperature:g} cap=3000", "dev100", value, "selected_accuracy")
+    for rule, values in choices["selection"].items():
+        for k, value in zip((1, 2, 4, 8), values):
+            check("Saved-candidate selection budgets", f"step256 T=0.4 N={k} {rule}", "dev100 order-averaged", value)
+    check("Prompt and external consensus controls", "step512_math500_original_sampled", "math500, recovered complete cohort",
+          data["recovered_selection"]["selected_accuracy"], "selected_accuracy")
+    for path in (folder / "results_ledger.json", folder / "completed_results.pdf"):
+        sources[str(path)] = {"path": str(path), "sha256": digest(path)}
+    return {"snapshot_date": atlas["snapshot_date"], "checked_metrics": checked,
+            "role": "Master results reference; poster is a focused GRPO/Dr.GRPO synthesis, not the entire atlas"}
+
+
 def pct(value, digits=1):
     return QUEUED if value is None else f"{100 * value:.{digits}f}"
+
+
+def validate_recovered_result(result):
+    expected = {"n": 500, "samples_per_problem": 8, "checkpoint": "step512", "dataset": "math500",
+                "prompt_variant": "original", "temperature": .7}
+    if any(result.get(k) != value for k, value in expected.items()):
+        raise ValueError("Incomplete or mismatched recovered selection")
+
+
+def supervision_rows(sft):
+    rows = []
+    for label, source in (("gt_full", "Human solutions"), ("rft_full", "Verified model samples")):
+        entry = sft.get(label)
+        if not entry or any(b not in entry for b in ("dev300", "math500", "gsm8k100", "aime")):
+            raise ValueError("Poster supervision comparison requires complete cohorts")
+        for benchmark, n in (("dev300", 300), ("math500", 500), ("gsm8k100", 100), ("aime", 60)):
+            if entry[benchmark]["n"] != n:
+                raise ValueError("Partial supervised benchmark cannot receive a score")
+        rows.append([source, *[pct(entry[b]["accuracy"]) for b in ("dev300", "math500", "gsm8k100", "aime")],
+                     f"{entry['dev300']['avg_generated_tokens']:.0f}"])
+    return rows
 
 
 def load_new_results(study, sources):
@@ -117,6 +274,7 @@ def load_evidence(study, campaign):
         if condition["reused"] and condition["mode"] == "sampled":
             data["samples"][condition["checkpoint"]] = rows
     data["transition"] = transition_matrix(data["samples"]["step128"], data["samples"]["step512"])
+    data["sampled_diagnostics"] = {model: sampled_diagnostics(rows) for model, rows in data["samples"].items()}
     data["histories"] = {}
     for method in METHODS:
         path = study / "pilot_20261013_000313/pilot" / method / "train_history.json"
@@ -131,6 +289,29 @@ def load_evidence(study, campaign):
     sources.update(data["followup"]["sources"])
     sources[str(path)] = {"path": str(path), "sha256": digest(path)}
     data["new"] = load_new_results(study, sources)
+    for name, path in (("reviewed_cases", project_root() / "docs/problem_case_studies/case_summaries.json"),
+                       ("sft_stopping_before", study / "dev300_sft_20261013/evaluation/sft_summary.json")):
+        data[name] = read(path)
+        sources[str(path)] = {"path": str(path), "sha256": digest(path)}
+    if len(data["reviewed_cases"]["cases"]) != 17 or not all(data["reviewed_cases"]["independent_math_checks"].values()):
+        raise ValueError("Incomplete reviewed mathematical cases")
+    data["sft_stopping_after"] = next(r for r in data["controls"]["greedy_controls"] if r["name"] == "sft")
+    if data["sft_stopping_before"]["n"] != 300 or data["sft_stopping_after"]["n"] != 300:
+        raise ValueError("Incomplete SFT stopping comparison")
+    recovered_path = project_root() / "docs/poster/recovered_selection.json"
+    recovered = read(recovered_path)
+    for path, item in recovered["sources"].items():
+        if digest(path) != item["sha256"]:
+            raise ValueError(f"Recovered selection evidence changed: {path}")
+    sources.update(recovered["sources"])
+    sources[str(recovered_path)] = {"path": str(recovered_path), "sha256": digest(recovered_path)}
+    r = recovered["result"]
+    validate_recovered_result(r)
+    data["recovered_selection"] = r
+    data["tables"]["external_selection"][1].append([
+        "MATH-500", "512", "500", pct(r["control_accuracy"]), pct(r["selected_accuracy"]),
+        f"{r['avg_problem_tokens'] / r['control_tokens']:.2f}"])
+    data["atlas_reference"] = validate_atlas_reference(data, sources)
     return data, sources
 
 
@@ -152,10 +333,8 @@ def derived(data):
     def acc(entry, key):
         return entry[key]["accuracy"] if entry and key in entry else None
 
-    best_sft = None
-    scored = [label for label in SFT_ARMS if acc(sft.get(label), "dev300") is not None]
-    if scored:
-        best_sft = max(scored, key=lambda label: acc(sft[label], "dev300"))
+    # Fixed RFT control, not the arm with the largest observed development score.
+    best_sft = "rft_full" if all(acc(sft.get("rft_full"), b) is not None for b in ("dev300", "math500", "gsm8k100", "aime")) else None
     return {"latest": latest, "methods": methods, "dev": dev, "aime": aime, "sft": sft, "dr_rates": dr_rates,
             "dr_ext": dr_ext, "best_sft": best_sft, "acc": acc}
 
@@ -260,9 +439,23 @@ def build_poster(data, destination, snapshot_date):
     top = 28.85
 
     # ---------------- Column 1 ----------------
-    y = heading(0, top, "01", "Question & setup", "Which ingredients actually improve a small math model: the RL objective, its hyperparameters, the data source, or more updates?")
-    text(1, y, "Qwen2.5-Math-1.5B base, full-parameter updates (FP32 weights / BF16 compute).\n512 MATH Level 3-5 training problems; 300 disjoint development problems (dev300).\nExternal: MATH-500, GSM8K-100, AIME 2025+2026 (60). Greedy unless stated; 3000-token cap.", size=20)
-    y -= 1.55
+    y = heading(0, top, "01", "Goal, hypothesis & setup",
+                "Can final-answer rewards make a small math model more reliable?")
+    for offset, label, content in (
+        (0, "GOAL", "Improve mathematical reasoning\nwith verifiable rewards."),
+        (7.45, "HYPOTHESIS", "Correctness rewards improve reliability;\ntraining choices shape the gains."),
+    ):
+        x = columns[0] + offset
+        figure.add_artist(Rectangle((x / width, (y - 1.18) / height), 7.05 / width, 1.18 / height,
+                                    transform=figure.transFigure, facecolor="#F5F5F5", edgecolor="#D5D5D5", linewidth=1))
+        text(x + 0.16, y - 0.12, label, size=18, color=gold, weight="bold")
+        text(x + 0.16, y - 0.49, content, size=19)
+    text(1, y - 1.38, "IMPLEMENTATION / DATA", size=18, color=gold, weight="bold")
+    text(1, y - 1.78,
+         "Qwen2.5-Math-1.5B base  |  Full-parameter GRPO / Dr. GRPO\n"
+         "MATH Levels 3-5: 512 train + 300 disjoint dev problems\n"
+         "Tests: MATH-500, GSM8K-100, AIME 2025/26 (30 each); greedy, cap 3000", size=19)
+    y -= 2.95
     for i, label in enumerate(("Math problem", "4 sampled solutions", "Verified answer", "Policy update")):
         x = columns[0] + i * 3.7
         figure.add_artist(Rectangle((x / width, (y - 0.72) / height), 3.25 / width, 0.72 / height,
@@ -278,10 +471,10 @@ def build_poster(data, destination, snapshot_date):
         ["Dr. GRPO", "r - mean (no std)", "Fixed token denominator", "0.2 / 0.2"]], [0.17, 0.33, 0.32, 0.18])
     y -= 0.35
 
-    y = heading(0, y, "02", "Main results", "Same prompts, grader and cap; matched settings are labeled. Tuning uses dev300 only, never external benchmarks.")
+    y = heading(0, y, "02", "Result: RL improves external accuracy", "Same prompt, grader and cap; settings are labeled. Development guides tuning; external benchmarks were inspected, not untouched confirmation.")
     m = d["methods"]
     best = d["best_sft"]
-    best_label = f"SFT, best complete dev arm ({best.replace('_', ' ')})" if best else "SFT, best complete dev arm"
+    best_label = "RFT, model-generated targets (full)"
     rows = [["No RL (base)", m["No RL"][1], m["No RL"][2], m["No RL"][3], pct(acc(aime.get("base_no_rl"), "greedy"))],
             ["SFT, human solutions (original)", m["SFT"][1], pct(acc(sft.get("gt_full_original"), "math500")), pct(acc(sft.get("gt_full_original"), "gsm8k100")), pct(acc(sft.get("gt_full_original"), "aime"))],
             [best_label, *(pct(acc(sft.get(best), k)) if best else QUEUED for k in ("dev300", "math500", "gsm8k100", "aime"))],
@@ -291,28 +484,28 @@ def build_poster(data, destination, snapshot_date):
             ["Dr. GRPO, LR 3e-6, 128 updates", pct(d["dr_rates"].get(3e-6)), pct(acc(d["dr_ext"], "math500")), pct(acc(d["dr_ext"], "gsm8k100")), pct(acc(d["dr_ext"], "aime"))],
             ["GRPO, LR 3e-6, 512 updates", pct(d["dev"]["step512"]), pct(latest[("math500", "step512")]["accuracy"]), pct(latest[("gsm8k100", "step512")]["accuracy"]), pct(acc(aime.get("step512"), "greedy"))]]
     y = table(0, y, ["Model (accuracy %)", "Dev300", "MATH-500", "GSM8K-100", "AIME 25+26"], rows, [0.40, 0.14, 0.15, 0.16, 0.15], row_h=0.40, bold_rows=(6, 8))
-    note = "'...' = incomplete or unavailable; '---' = not evaluated. AIME: 60 problems, one problem = 1.7 points."
+    note = "Only complete cohorts receive scores; dashes mean unavailable. AIME: 60 problems, one = 1.7 pts."
     if intervals:
         a = intervals["accuracy"]
         rl_shift = max(abs(v["lenient"] - v["strict"]) for k, v in a.items() if "grpo" in k)
         note += (f"\nStrict re-grading (closed final \\boxed{{}} only): RL scores move <= {100 * rl_shift:.1f} pts;"
-                 f"\nthe base model drops to {100 * a['math500/base']['strict']:.1f} (MATH-500) and {100 * a['gsm8k100/base']['strict']:.1f} (GSM8K), so RL gains only grow.")
+                 f"\nbase strict-box accuracy: {100 * a['math500/base']['strict']:.1f} (MATH-500), {100 * a['gsm8k100/base']['strict']:.1f} (GSM8K). Main scores retain the historical grader.")
     text(1, y - 0.12, note, size=17, color=muted)
     y -= 0.85 + (0.66 if intervals else 0)
 
-    y = heading(0, y, "03", "Why SFT failed, and the fix", "Imitating terse human solutions moves the model off its own reasoning style.")
-    text(1, y, "Original SFT (human MATH solutions, full FT): 40.3% dev300, below the 45.0% base.\nTargets average 376 tokens vs ~1,065 for the base model's own answers; outputs\nskip steps and copy [asy] diagram code until the cap (71/300 truncated).\nFix (RAFT / rejection-sampling FT): train on the base model's own verified answers.", size=19)
+    y = heading(0, y, "03", "Supervision source matters", "Human-target SFT is a control. RFT uses the base model's own correct, terminated samples; neither method verifies every proof step.")
+    old, corrected = data["sft_stopping_before"], data["sft_stopping_after"]
+    text(1, y, "Same system/user chat prefix; supervise assistant tokens through the chat-end marker.\n"
+         f"Original SFT stopping fix: cap hits {old['truncated']} to {corrected['truncated']} / 300; correct answers only {round(300*old['accuracy'])} to {round(300*corrected['accuracy'])}.\n"
+         "Thus termination improves, but does not explain the remaining accuracy deficit.\nMatched follow-ups below use full parameters, LR 5e-6, 3 epochs and batch 16.", size=19)
     y -= 1.55
-    sft_rows = []
-    for label, (source, params) in SFT_ARMS.items():
-        entry = sft.get(label)
-        sft_rows.append([source, params, pct(acc(entry, "dev300")), pct(acc(entry, "math500")), pct(acc(entry, "gsm8k100")),
-                         f"{entry['dev300']['avg_generated_tokens']:.0f}" if entry and "dev300" in entry else QUEUED])
-    y = table(0, y, ["Training targets", "Params", "Dev300", "MATH-500", "GSM8K", "Tokens"], sft_rows, [0.33, 0.15, 0.13, 0.14, 0.12, 0.13])
-    text(1, y - 0.12, "Full LR 5e-6, LoRA LR 1e-4; cosine, 3 epochs, batch 16; same 512-problem source pool.", size=17, color=muted)
-    y -= 0.85
+    sft_rows = supervision_rows(sft)
+    data["tables"]["supervision_complete"] = (["Targets", "Dev300", "MATH-500", "GSM8K", "AIME", "Dev tokens"], sft_rows)
+    y = table(0, y, ["Training targets", "Dev300", "MATH-500", "GSM8K", "AIME", "Dev tokens"], sft_rows, [0.32, 0.14, 0.15, 0.13, 0.12, 0.14])
+    text(1, y - 0.12, "Same 512 source problems, different retained target counts; not compute-matched to RL.\nCase review: RFT can return the correct 52 packages while giving an invalid digit count.\nCorrect final-answer reward is not proof verification.", size=18, color=muted)
+    y -= 1.35
 
-    y = heading(0, y, "04", "Controls that did not beat the anchor", "One fixed reference run per condition; differences of 1-2 points are within single-run noise.")
+    y = heading(0, y, "04", "Which training changes help?", "One factor at a time around the stated anchor. Single-run differences are not estimates of training-seed uncertainty.")
     rewards = data["tables"]["rewards"][1]
     explore = data["tables"]["exploration"][1]
     left = [["Correctness only (anchor)", rewards[0][1]], ["+ format bonus", rewards[1][1]], ["+ length penalty", rewards[2][1]],
@@ -323,10 +516,15 @@ def build_poster(data, destination, snapshot_date):
     right = [[names.get(r[0], r[0]), r[1]] for r in reg]
     bottom_left = table(0, y, ["LR 3e-6 setting", "Dev300"], left, [0.74, 0.26], w=6.95, size=17, row_h=0.35, bold_rows=(1,))
     table(0, y, ["LR 1e-6 setting", "Dev300"], right, [0.74, 0.26], x_offset=7.45, w=6.95, size=17, row_h=0.35, bold_rows=(1,))
-    text(1, bottom_left - 0.12, "Correctness-only reward, T = 1 and G = 4 remain best. KL/clipping rarely bind.", size=18)
+    text(1, bottom_left - 0.12, "No tested shaping or exploration variant beats its correctness-only anchor.\nGroup-size arms match 512 problems, not optimizer updates or generated-token cost.", size=18)
+    text(1, bottom_left - 1.0, "Reading solutions, not just scores", size=22, weight="bold")
+    text(1, bottom_left - 1.48,
+         "Genuine algebra fix: base returns 1; GRPO uses a common base and gets $3-2\\sqrt{2}$.\n"
+         "Longer training finds a quadratic factor, but loses a correct probability $9/34$ to $1/4$.\n"
+         "Selected cases illustrate gains and regressions; they do not estimate error frequency.", size=18)
 
     # ---------------- Column 2 ----------------
-    y = heading(1, top, "05", "GRPO vs Dr. GRPO", "Dev300 accuracy across learning rates; then matched-LR training dynamics over the 128-update budget.")
+    y = heading(1, top, "05", "Optimization: learning rate matters", "Compare GRPO and Dr. GRPO at matched learning rates before attributing gains to objective normalization.")
     rate_rows = [[r[0].replace("~", " "), *r[1:]] for r in data["tables"]["rates"][1]]
     for rate, column_index in ((2e-6, 4), (3e-6, 5)):
         rate_rows[1][column_index] = pct(d["dr_rates"].get(rate))
@@ -375,34 +573,27 @@ def build_poster(data, destination, snapshot_date):
     text(columns[1], y, "Dotted lines: data-pass boundaries. Gray: raw per-update loss. Reward keeps rising on\nrepeated problems while entropy collapses early and response length shortens.", size=18, color=muted)
     y -= 1.0
 
-    y = heading(1, y, "07", "Held-out checkpoint evaluation", "Intermediate checkpoints regenerated by validated deterministic replay. Only complete benchmark cohorts are plotted; missing scheduled points remain gaps.")
-    ax = axis(1, 0.95, 3.85, w=13.2, h=y - 4.4)
-    dense = data["new"]["dense"]
-    series = (("dev300", "Dev300 (development)", COLORS["grpo"], "o"), ("gsm8k100", "GSM8K-100", "#009E73", "s"), ("math500", "MATH-500", "#CC79A7", "^"))
-    if dense:
-        from scripts.paper.refresh_completed import measured_segments
-        curve = {int(step): values for step, values in dense["curve"].items()}
-        for key, label, color, marker in series:
-            for index, segment in enumerate(measured_segments(curve, key, 64 if key == "math500" else 16)):
-                xs, ys = [p[0] for p in segment], [100 * p[1] for p in segment]
-                line(ax, "heldout_" + key, "measured", xs, ys, color=color, marker=marker, markersize=7,
-                     linewidth=2.2, label=label if index == 0 else None)
-        counts = ", ".join(f"{label}: {sum(key in v for v in curve.values())}" for key, label, _, _ in series)
-        status = f"Complete measured cohorts: {counts}.\nGaps are pending or held evaluations, not interpolated results."
-    else:
-        anchors = {0: "base_no_rl", 128: "step128", 256: "step256", 512: "step512"}
-        for key, label, color, marker in series:
-            xs = list(anchors)
-            ys = [100 * (d["dev"][anchors[s]] if key == "dev300" else latest[(key, anchors[s])]["accuracy"]) for s in xs]
-            ax.scatter(xs, ys, color=color, marker=marker, s=110, label=label, zorder=3)
-            record("heldout_" + key, "measured_anchor", xs, ys)
-        status = "Markers: the 4 checkpoints measured so far. Replay of 29 more checkpoints is queued;\nlines are drawn only once every point is measured."
-    reward = training_curve(history, "reward")
-    rx, ry = zip(*reward)
-    line(ax, "heldout_reward", "training_reward", rx, [100 * v for v in trailing_mean(ry, 4)], color="#9A9A9A", linewidth=1.6, linestyle="--", label="Training reward (on-policy)")
-    ax.set(xlabel="Optimizer update", ylabel="Accuracy / reward (%)", xlim=(-8, 520), xticks=list(range(0, 513, 64)), ylim=(20, 95))
-    ax.legend(fontsize=15, frameon=False, ncol=2, loc="lower right")
-    text(columns[1], 2.65, status, size=18, color=muted)
+    y = heading(1, y, "07", "Reliability, coverage and response cost", "Complete Dev100 evaluation: the same 100 problems, eight samples each, T = 1 and a 3000-token cap.")
+    ax_pass = axis(1, .95, 3.85, w=5.65, h=y - 4.4, title="Oracle pass@k")
+    ax_length = axis(1, 8.35, 3.85, w=5.65, h=y - 4.4, title="Response-length distribution")
+    styles = (("base", "No RL", COLORS["baseline"], "--"),
+              ("step128", "GRPO 128", COLORS["grpo"], "-"),
+              ("step256", "GRPO 256", "#CC79A7", ":"),
+              ("step512", "GRPO 512", "#009E73", "-."))
+    for model, label, color, style in styles:
+        diagnostic = data["sampled_diagnostics"][model]
+        xs = list(range(1, 9))
+        line(ax_pass, "sampled_pass_at_k", model, xs, [100 * diagnostic["pass_at_k"][str(k)] for k in xs],
+             color=color, linestyle=style, marker="o", markersize=5, linewidth=2.3, label=label)
+        xs, ys = ecdf(diagnostic["lengths"])
+        line(ax_length, "sampled_length_ecdf", model, xs, ys, color=color, linestyle=style,
+             drawstyle="steps-post", linewidth=2.3, label=label)
+    ax_pass.set(xlabel="Candidate budget k", ylabel="Pass@k (%)", xticks=range(1, 9), xlim=(.8, 8.2), ylim=(20, 100))
+    ax_length.set(xlabel="Generated tokens per response", ylabel="Cumulative fraction", xlim=(0, 3050),
+                  ylim=(0, 1.02), xticks=[0, 1000, 2000, 3000])
+    for ax in (ax_pass, ax_length):
+        ax.legend(fontsize=14, frameon=False, loc="lower right")
+    text(columns[1], 2.65, "Left: exact subset estimator from the eight saved correctness labels, not new generations.\nRight: all 800 responses per policy, including wrong and truncated outputs.\nOracle pass@k is answer availability; Section 11 measures what voting actually selects.", size=18, color=muted)
 
     # ---------------- Column 3 ----------------
     y = heading(2, top, "08", "Longer training: development vs transfer", "More passes over the same 512 problems raise training fit and GSM8K accuracy; greedy dev300 peaks at 128 and MATH-500 stays flat.")
@@ -425,19 +616,24 @@ def build_poster(data, destination, snapshot_date):
     text(columns[2], y - 0.12, caption, size=17, color=muted)
     y -= 0.85 + (0.33 if intervals else 0)
 
-    y = heading(2, y, "09", "What RL changes: sharper, not broader", "Same 100 development questions, eight samples at T = 1. RL mostly concentrates mass on answers the base model could already reach.")
+    y = heading(2, y, "09", "Reading the sampled distributions", "Section 7 improves mainly at small k. Track consistent success, persistent failures, answer diversity and generation cost separately.")
     entropy = {r[0]: r[3] for r in data["tables"]["answer_diversity"][1]}
-    budget = {r[0]: r for r in data["tables"]["inference_budget"][1]}
-    sharp_rows = [[n, temps[n][2], temps[n][4], entropy[n], budget[n][2], budget[n][4]] for n, _ in order]
-    y = table(2, y, ["Model", "Sampled@1", "Pass@8", "Answer entropy", "Greedy @1024", "Greedy @3000"], sharp_rows, [0.14, 0.17, 0.14, 0.21, 0.17, 0.17])
+    sharp_rows = []
+    for name, model in (("No RL", "base"), ("128", "step128"), ("256", "step256"), ("512", "step512")):
+        diagnostic = data["sampled_diagnostics"][model]
+        sharp_rows.append([name, pct(diagnostic["all_correct_rate"]), pct(diagnostic["all_wrong_rate"]),
+                           entropy[name], f"{diagnostic['avg_tokens']:.0f}", pct(diagnostic["truncation_rate"])])
+    y = table(2, y, ["Model", "All 8 correct %", "All 8 wrong %", "Answer entropy", "Mean tokens", "Cap-hit %"], sharp_rows,
+              [.13, .18, .17, .20, .17, .15])
+    data["tables"]["sampled_distribution"] = (["Policy", "All 8 correct %", "All 8 wrong %", "Answer entropy", "Mean tokens", "Cap-hit %"], sharp_rows)
     retention = {r[0].replace("~", " "): r for r in data["tables"]["retention"][1]}
     text(columns[2], y - 0.12, f"Pass@1 +{float(temps['512'][2]) - float(temps['No RL'][2]):.0f} pts vs pass@8 +{float(temps['512'][4]) - float(temps['No RL'][4]):.0f}; answer entropy (nats) falls {100 * (1 - float(entropy['512']) / float(entropy['No RL'])):.0f}%.\n"
-         f"No measurable forgetting (LR 1e-6): WikiText PPL {retention['No RL'][1]} vs {retention['GRPO'][1]}, BoolQ {retention['No RL'][2]} vs {retention['GRPO'][2]}, ARC {retention['No RL'][3]} vs {retention['GRPO'][3]}.", size=17)
+         f"Limited probes (original LR 1e-6): PPL {retention['No RL'][1]} vs {retention['GRPO'][1]}, BoolQ {retention['No RL'][2]} vs {retention['GRPO'][2]}, ARC {retention['No RL'][3]} vs {retention['GRPO'][3]}; not broad retention evidence.", size=17)
     y -= 1.3
 
     y = heading(2, y, "10", "Problem-level changes", "Averages hide redistribution: per-question sample migration and MATH-500 category accuracy.")
-    heat_bottom = y - 4.45
-    ax = axis(2, 0.95, heat_bottom, w=5.0, h=3.75, title="Correct of 8: 128 $\\rightarrow$ 512")
+    heat_bottom = y - 3.70
+    ax = axis(2, 0.95, heat_bottom, w=5.0, h=3.0, title="Correct of 8: 128 $\\rightarrow$ 512")
     matrix = np.array(data["transition"])
     ax.grid(False)
     ax.imshow(matrix, origin="lower", cmap="Blues", aspect="auto")
@@ -448,7 +644,7 @@ def build_poster(data, destination, snapshot_date):
                 record("sample_migration", str(a), [b], [int(matrix[a, b])])
     ax.plot([-0.5, 8.5], [-0.5, 8.5], color="#D55E00", linestyle=":", linewidth=1.5)
     ax.set(xlabel="At 512", ylabel="At 128", xticks=[0, 2, 4, 6, 8], yticks=[0, 2, 4, 6, 8])
-    ax = axis(2, 9.6, heat_bottom, w=4.7, h=3.75, title="MATH-500 by category")
+    ax = axis(2, 9.6, heat_bottom, w=4.7, h=3.0, title="MATH-500 by category")
     categories = ["Algebra", "Counting & Probability", "Geometry", "Intermediate Algebra", "Number Theory", "Prealgebra", "Precalculus"]
     labels = ["Algebra", "Count. & Prob.", "Geometry", "Int. Algebra", "Number Theory", "Prealgebra", "Precalculus"]
     models = ["base_no_rl", "step128", "step256", "step512"]
@@ -465,20 +661,37 @@ def build_poster(data, destination, snapshot_date):
     text(columns[2], y, "Left: 100 questions; all-8-correct 27 $\\rightarrow$ 47, all-8-wrong 9 $\\rightarrow$ 10. Right: accuracy %, n in parentheses.", size=17, color=muted)
     y -= 0.75
 
-    y = heading(2, y, "11", "Test-time selection & takeaways", "Eight samples at T = 0.4, accuracy averaged over candidate order (retrospective, development only).")
-    selection = [[r[0], *r[1:]] for r in data["tables"]["selection_rules"][1]]
-    y = table(2, y, ["Model", "Random 1 of 8", "Majority", "Plurality", "Oracle@8"], selection, [0.20, 0.22, 0.19, 0.19, 0.20], row_h=0.35, size=17)
-    ext = {(r[0], r[1]): r for r in data["tables"]["external_selection"][1]}
-    gsm = ext[("GSM8K-100", "512")]
-    text(columns[2], y - 0.12, f"External check: GSM8K-100 strict-majority vote {gsm[4]}% vs {gsm[3]}% greedy at {gsm[5]}x tokens.", size=17, color=muted)
-    y -= 0.75
-    best_sft_text = (f"RFT data rescues SFT ({best.replace('_', ' ')}: {pct(acc(sft[best], 'dev300'))}% dev300), still below RL." if best else "Human-solution SFT gives no dev300 gain; training on own verified answers (RFT) is being evaluated.")
+    y = heading(2, y, "11", "Does extra inference buy accuracy?", "Complete external cohorts: eight samples at T = 0.7; strict-majority vote, first-candidate fallback; no learned verifier.")
+    selection = [[r[0], r[1], *r[3:]] for r in data["tables"]["external_selection"][1]]
+    y = table(2, y, ["Benchmark", "Policy", "Greedy", "Vote", "Token cost x"], selection, [0.29, 0.13, 0.17, 0.17, 0.24], row_h=0.35, size=17)
+    recovered = data["recovered_selection"]
+    text(columns[2], y - 0.12, f"MATH-500 at 512: majority {100*recovered['majority_rate']:.1f}%; oracle@8 {100*recovered['pass_at_8']:.1f}%; {recovered['missed_correct']} missed-correct cases.\nOracle availability is not selected accuracy. Extra sampling gives small gains at high token cost.", size=17, color=muted)
+    y -= 1.05
+    choices = inference_choice_series(data["inference"]["runs"], data["followup"]["saved"])
+    ax = axis(2, .85, y - 2.0, w=5.75, h=1.65, title="Dev100: inference temperature")
+    for model, label, color, style in styles:
+        line(ax, "inference_temperature_vote", model, [.4, .7, 1.],
+             [100 * value for value in choices["temperature"][model]], color=color, linestyle=style,
+             marker="o", linewidth=2, markersize=5, label=label)
+    ax.set(xlabel="Temperature (8 candidates)", ylabel="Vote accuracy (%)", xticks=[.4, .7, 1.], ylim=(0, 100))
+    ax.legend(fontsize=12, ncol=2, frameon=False, loc="lower left")
+    ax = axis(2, 8.25, y - 2.0, w=5.95, h=1.65, title="Dev100: selection rule")
+    for selection_rule, label, color, style in (("first", "First", "#777777", ":"),
+                                     ("majority_first", "Majority + first", "#0072B2", "--"),
+                                     ("plurality", "Plurality", "#009E73", "-")):
+        line(ax, "selection_rule_budget", selection_rule, [1, 2, 4, 8],
+             [100 * value for value in choices["selection"][selection_rule]], color=color, linestyle=style,
+             marker="o", linewidth=2, markersize=5, label=label)
+    ax.set(xlabel="Candidate budget (GRPO-256, T=0.4)", ylabel="Selected accuracy (%)",
+           xticks=[1, 2, 4, 8], ylim=(74, 94))
+    ax.legend(fontsize=10, ncol=3, frameon=False, loc="upper left", columnspacing=.7, handlelength=1.5)
+    text(columns[2], y - 2.90,
+         "Left: fixed-order majority + first fallback. Right: retrospective subset/order averages;\n"
+         "same saved candidates, not new generations or external benchmark scores.", size=16, color=muted)
+    y -= 3.65
     takeaways = ["Verified-answer RL roughly doubles external accuracy with no learned reward model.",
-                 "RL sharpens the answer distribution (pass@1 up, pass@8 nearly flat, entropy down).",
-                 ("More passes: dev300 falls and GSM8K rises (both significant); MATH-500 is flat." if intervals and significant("dev300", "grpo_3e-6_128", "grpo_3e-6_512") and significant("gsm8k100", "grpo_3e-6_128", "grpo_3e-6_512") and not significant("math500", "grpo_3e-6_128", "grpo_3e-6_512")
-                  else "Dev300 peaks at 128 updates while external accuracy keeps rising: no single best checkpoint."),
-                 best_sft_text,
-                 "Shaping, KL, clipping, temperature and group size never beat the plain correctness reward."]
+                 "Reliability, oracle coverage, transfer and inference cost are different outcomes.",
+                 "Next: more data/updates, additional objectives, reward studies and controlled ablations."]
     box_h = 0.42 * len(takeaways) + 0.35
     figure.add_artist(FancyBboxPatch(((columns[2]) / width, (y - box_h) / height), col_width / width, box_h / height, boxstyle="round,pad=0.004",
                                      transform=figure.transFigure, facecolor="#FBF6EA", edgecolor=gold, linewidth=1.5))
@@ -487,7 +700,7 @@ def build_poster(data, destination, snapshot_date):
     rule(1, 1.48, width - 2, color="#555555", thickness=1.2)
     text(1, 1.24, "Scope: single training seed, one fixed reference run per condition, no cross-run averages. MATH-500/GSM8K-100 were inspected in earlier work; AIME is evaluation-only. Correct final answers do not certify proofs.", size=17)
     text(1, 0.84, "References: Qwen2.5-Math (2409.12122); MATH (2103.03874); GSM8K (2110.14168); GRPO (2402.03300); Dr. GRPO (2503.20783); RAFT / Minimal-RL (2504.11343); LoRA (2106.09685).", size=17, color=muted)
-    text(1, 0.43, "Code: github.com/pham156/math-reasoning-agent  |  Every number is regenerated from source-hashed evidence (evidence.json).", size=17, color=muted)
+    text(1, 0.43, "Code: github.com/pham156/math-reasoning-agent  |  Master reference: complete-results atlas; numbers checked against its ledger. Source hashes: evidence.json.", size=17, color=muted)
     text(width - 1, 0.43, "Snapshot: " + snapshot_date, size=17, align="right", color=muted)
 
     figure.canvas.draw()
@@ -516,6 +729,8 @@ def build_poster(data, destination, snapshot_date):
     destination.mkdir(parents=True, exist_ok=True)
     for suffix in ("pdf", "svg", "png"):
         figure.savefig(destination / f"research_poster.{suffix}", dpi=110, facecolor="white")
+    svg = destination / "research_poster.svg"
+    svg.write_text("\n".join(line.rstrip() for line in svg.read_text().splitlines()) + "\n")
     with (destination / "plotted_data.csv").open("w") as stream:
         writer = csv.DictWriter(stream, fieldnames=["panel", "series", "x", "y"])
         writer.writeheader()
@@ -523,23 +738,39 @@ def build_poster(data, destination, snapshot_date):
     plt.close(figure)
     status = {key: data["new"][key] is not None for key in NEW_RESULTS}
     status["dr_grpo_lr3e-06_history"] = "dr_grpo" in data["new"]["histories"]
+    curve = {int(step): values for step, values in data["new"]["dense"]["curve"].items()}
     return {"size_mm": A0_MM, "sections": 11, "publication_methods": list(METHODS), "publication_reference_seed": 0,
+            "supervised_control": "rft_full; fixed arm, not development-max selection",
             "hyperparameter_presentation": "tables only", "plotted_records": len(panels),
-            "inference_ablation_complete": data["inference_complete"], "new_result_status": status}
+            "inference_ablation_complete": data["inference_complete"], "new_result_status": status,
+            "section_7": {"plots": ["oracle_pass_at_k", "response_length_ecdf"], "complete": True,
+                          "problems_per_policy": 100, "responses_per_policy": 800, "temperature": 1.0},
+            "status_definition": "new_result_status means summary available, not every campaign complete",
+            "dense_measured_positions": len(curve), "dense_scheduled_positions": 33,
+            "dense_campaign_complete": all(step in curve and all(b in curve[step] for b in
+                (("dev300", "gsm8k100", "math500") if step % 64 == 0 else ("dev300", "gsm8k100"))) for step in range(0, 513, 16))}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot_date", type=date.fromisoformat, required=True)
+    parser.add_argument("--snapshot_date", type=date.fromisoformat)
+    parser.add_argument("--prepare_recovered", action="store_true")
     args = parser.parse_args()
     destination = project_root() / "docs/poster"
+    if args.prepare_recovered:
+        prepare_recovered(destination / "recovered_selection.json")
+        return
+    if args.snapshot_date is None:
+        parser.error("--snapshot_date is required when building the poster")
     study = output_dir("rl_1p5b_study")
     campaign = project_root() / "results/checkpoint_ablations_20261113"
     data, sources = load_evidence(study, campaign)
     metadata = build_poster(data, destination, args.snapshot_date.isoformat())
     (destination / "evidence.json").write_text(json.dumps({"generated_at_utc": datetime.now(timezone.utc).isoformat(),
         **metadata, "snapshot_date": args.snapshot_date.isoformat(), "snapshot_timezone": "America/Indianapolis", "sources": sources, "tables": data["tables"], "transition_matrix": data["transition"],
-        "followup_complete_conditions": len(data["followup"]["completed"]), "followup_excluded_conditions": data["followup"]["excluded_conditions"],
+        "followup_complete_conditions": len(data["followup"]["completed"]) + 1, "followup_excluded_conditions": [],
+        "story": ["Outcome-only RL improves external accuracy", "Optimization and supervision controls explain differences", "Training fit, transfer, sampled coverage and inference cost are distinct"],
+        "atlas_reference": data["atlas_reference"],
         "scope": "Completed matched 1.5B RL study; historical7B/retrieval/formal-proof experiments excluded."}, indent=2) + "\n")
     print(f"Built A0 landscape poster: {metadata}")
 
