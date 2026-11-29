@@ -173,6 +173,8 @@ def validate_atlas_reference(data, sources):
                     check("Supervised and rejection-sampling fine-tuning", row["label"], b, row[b]["accuracy"])
     for row in data["new"]["aime"]["runs"]:
         check("AIME 2025 and 2026", row["model"], "pooled greedy", row["greedy"]["accuracy"])
+        for year, metrics in row["greedy_by_year"].items():
+            check("AIME 2025 and 2026", row["model"], f"{year} greedy", metrics["accuracy"])
     for model, row in data["sampled_diagnostics"].items():
         for k in (1, 4, 8):
             check("Inference temperature and token budget", f"{model} sampled T=1 cap=3000", "dev100", row["pass_at_k"][str(k)], f"pass_at_{k}")
@@ -214,6 +216,21 @@ def supervision_rows(sft):
         rows.append([source, *[pct(entry[b]["accuracy"]) for b in ("dev300", "math500", "gsm8k100", "aime")],
                      f"{entry['dev300']['avg_generated_tokens']:.0f}"])
     return rows
+
+
+def aime_year_metrics(rows, pooled_accuracy):
+    if len(rows) != 60 or len({r["source_index"] for r in rows}) != 60:
+        raise ValueError("AIME year breakdown requires the complete unique 60-problem cohort")
+    groups = {}
+    for year in ("AIME 2025", "AIME 2026"):
+        selected = [r for r in rows if r["type"] == year]
+        if len(selected) != 30 or any(len(r["candidates"]) != 1 or
+                                     type(r["candidates"][0]["correct"]) is not bool for r in selected):
+            raise ValueError("AIME requires 30 singly graded problems per year")
+        groups[year] = {"n": 30, "accuracy": sum(r["candidates"][0]["correct"] for r in selected) / 30}
+    if not math.isclose(sum(r["accuracy"] for r in groups.values()) / 2, pooled_accuracy, abs_tol=1e-12):
+        raise ValueError("AIME yearly results disagree with the pooled score")
+    return groups
 
 
 def load_new_results(study, sources):
@@ -289,6 +306,21 @@ def load_evidence(study, campaign):
     sources.update(data["followup"]["sources"])
     sources[str(path)] = {"path": str(path), "sha256": digest(path)}
     data["new"] = load_new_results(study, sources)
+    from scripts.paper.refresh_completed import assess, lines, read as audited_read, sole_model
+    frozen_path = study / "aime_checkpoints_20261115/aime_frozen.json"
+    reference = audited_read(frozen_path, sources)["rows"]
+    data["aime_years"] = {r["model"]: r["greedy_by_year"] for r in data["new"]["aime"]["runs"]}
+    extra_aime = [(r["label"], r, study / "sft_study_20261115/evaluations" / r["label"] / "aime")
+                  for r in data["new"]["sft"]["arms"] if r["label"] in ("gt_full_original", "gt_full", "rft_full")]
+    extra_aime.extend((r["label"], r, study / "drgrpo_lr_20261115/external/evaluations" / r["label"] / "aime")
+                      for r in data["new"]["drgrpo_external"]["arms"])
+    for label, entry, directory in extra_aime:
+        folder = sole_model(directory)
+        status, metrics = assess(folder, entry["model_path"], reference, 20, sources, digest(frozen_path))
+        if status["status"] != "complete" or not math.isclose(metrics["accuracy"], entry["aime"]["accuracy"], abs_tol=1e-12):
+            raise ValueError(f"Incomplete or changed AIME score: {label}")
+        rows = [r for shard in range(3) for r in lines(folder / f"shard_{shard}.jsonl", sources)]
+        data["aime_years"][label] = aime_year_metrics(rows, entry["aime"]["accuracy"])
     for name, path in (("reviewed_cases", project_root() / "docs/problem_case_studies/case_summaries.json"),
                        ("sft_stopping_before", study / "dev300_sft_20261013/evaluation/sft_summary.json")):
         data[name] = read(path)
@@ -432,7 +464,10 @@ def build_poster(data, destination, snapshot_date):
     # Title block only; no per-column headline strip.
     text(1, 32.35, "Reinforcement Learning with Verifiable Rewards", size=67, weight="bold")
     text(1, 31.24, "for Mathematical Reasoning: A Controlled Study", size=59, weight="bold")
-    text(45.8, 32.28, "PURDUE\nUNIVERSITY", size=30, weight="bold", align="right")
+    logo = plt.imread(project_root() / "docs/poster/assets/PU-H-Full-RGB.png")
+    logo_ax = figure.add_axes([38.3 / width, 31.1 / height, 7.5 / width, 1.35 / height])
+    logo_ax.imshow(logo)
+    logo_ax.set_axis_off()
     text(1, 30.08, "Tuan Minh Pham  |  Tri Vo  |  Yahor Lechanka", size=29)
     text(45.8, 30.08, "CS 557  |  A0 research poster", size=24, align="right", color=muted)
     rule(1, 29.42, width - 2, thickness=4)
@@ -453,7 +488,7 @@ def build_poster(data, destination, snapshot_date):
     text(1, y - 1.38, "IMPLEMENTATION / DATA", size=18, color=gold, weight="bold")
     text(1, y - 1.78,
          "Qwen2.5-Math-1.5B base  |  Full-parameter GRPO / Dr. GRPO\n"
-         "MATH Levels 3-5: 512 train + 300 disjoint dev problems\n"
+         "MATH train (Levels 3-5): 512 unique training problems; 300 held out for tuning\n"
          "Tests: MATH-500, GSM8K-100, AIME 2025/26 (30 each); greedy, cap 3000", size=19)
     y -= 2.95
     for i, label in enumerate(("Math problem", "4 sampled solutions", "Verified answer", "Policy update")):
@@ -483,25 +518,33 @@ def build_poster(data, destination, snapshot_date):
             ["GRPO, LR 3e-6, 128 updates", pct(d["dev"]["step128"]), pct(latest[("math500", "step128")]["accuracy"]), pct(latest[("gsm8k100", "step128")]["accuracy"]), pct(acc(aime.get("step128"), "greedy"))],
             ["Dr. GRPO, LR 3e-6, 128 updates", pct(d["dr_rates"].get(3e-6)), pct(acc(d["dr_ext"], "math500")), pct(acc(d["dr_ext"], "gsm8k100")), pct(acc(d["dr_ext"], "aime"))],
             ["GRPO, LR 3e-6, 512 updates", pct(d["dev"]["step512"]), pct(latest[("math500", "step512")]["accuracy"]), pct(latest[("gsm8k100", "step512")]["accuracy"]), pct(acc(aime.get("step512"), "greedy"))]]
-    y = table(0, y, ["Model (accuracy %)", "Dev300", "MATH-500", "GSM8K-100", "AIME 25+26"], rows, [0.40, 0.14, 0.15, 0.16, 0.15], row_h=0.40, bold_rows=(6, 8))
-    note = "Only complete cohorts receive scores; dashes mean unavailable. AIME: 60 problems, one = 1.7 pts."
+    for row in rows:
+        if row[-1] == "---":
+            row[-1] = "NR"
+    main_headers = ["Model (accuracy %)", "Dev300", "MATH-500", "GSM8K-100", "AIME 25+26"]
+    data["tables"]["main_results"] = (main_headers, rows)
+    y = table(0, y, main_headers, rows, [0.40, 0.14, 0.15, 0.16, 0.15], row_h=0.40, size=18, bold_rows=(6, 8))
+    note = "Only complete cohorts receive scores; dashes mean unavailable."
     if intervals:
         a = intervals["accuracy"]
         rl_shift = max(abs(v["lenient"] - v["strict"]) for k, v in a.items() if "grpo" in k)
-        note += (f"\nStrict re-grading (closed final \\boxed{{}} only): RL scores move <= {100 * rl_shift:.1f} pts;"
-                 f"\nbase strict-box accuracy: {100 * a['math500/base']['strict']:.1f} (MATH-500), {100 * a['gsm8k100/base']['strict']:.1f} (GSM8K). Main scores retain the historical grader.")
+        note = (f"GRPO-512 gain (pp): MATH-500 {delta('math500', 'base', 'grpo_3e-6_512')}; "
+                f"GSM8K {delta('gsm8k100', 'base', 'grpo_3e-6_512')}.\n"
+                "95% paired bootstrap CIs over problems, not training seeds. NR = not run.\n"
+                f"Strict-box re-grading shifts RL scores <= {100 * rl_shift:.1f} pp. AIME: 30/year, 60 pooled.")
     text(1, y - 0.12, note, size=17, color=muted)
     y -= 0.85 + (0.66 if intervals else 0)
 
     y = heading(0, y, "03", "Supervision source matters", "Human-target SFT is a control. RFT uses the base model's own correct, terminated samples; neither method verifies every proof step.")
     old, corrected = data["sft_stopping_before"], data["sft_stopping_after"]
-    text(1, y, "Same system/user chat prefix; supervise assistant tokens through the chat-end marker.\n"
-         f"Original SFT stopping fix: cap hits {old['truncated']} to {corrected['truncated']} / 300; correct answers only {round(300*old['accuracy'])} to {round(300*corrected['accuracy'])}.\n"
-         "Thus termination improves, but does not explain the remaining accuracy deficit.\nMatched follow-ups below use full parameters, LR 5e-6, 3 epochs and batch 16.", size=19)
+    text(1, y, "Human SFT: 512 reference solutions; RFT: 967 verified responses from 377 problems.\n"
+         "Both: cross-entropy, same chat prefix, LR 5e-6; 3 passes (SFT 96 / RFT 183 updates).\n"
+         "Possible benefit: model-native targets; target count and problem coverage also differ.\n"
+         f"Original SFT stop fix: cap hits {old['truncated']} to {corrected['truncated']}/300; correct only {round(300*old['accuracy'])} to {round(300*corrected['accuracy'])}.", size=19)
     y -= 1.55
     sft_rows = supervision_rows(sft)
     data["tables"]["supervision_complete"] = (["Targets", "Dev300", "MATH-500", "GSM8K", "AIME", "Dev tokens"], sft_rows)
-    y = table(0, y, ["Training targets", "Dev300", "MATH-500", "GSM8K", "AIME", "Dev tokens"], sft_rows, [0.32, 0.14, 0.15, 0.13, 0.12, 0.14])
+    y = table(0, y, ["Training targets", "Dev300", "MATH-500", "GSM8K", "AIME all", "Dev tokens"], sft_rows, [0.32, 0.14, 0.15, 0.13, 0.12, 0.14])
     text(1, y - 0.12, "Same 512 source problems, different retained target counts; not compute-matched to RL.\nCase review: RFT can return the correct 52 packages while giving an invalid digit count.\nCorrect final-answer reward is not proof verification.", size=18, color=muted)
     y -= 1.35
 
@@ -601,12 +644,13 @@ def build_poster(data, destination, snapshot_date):
     order = (("No RL", "base_no_rl"), ("128", "step128"), ("256", "step256"), ("512", "step512"))
     long_rows = [["Dev300 greedy", *[pct(d["dev"][k]) for _, k in order]],
                  ["Dev100 sampled@1 (T = 1)", *[temps[n][2] for n, _ in order]],
-                 ["Dev100 pass@8", *[temps[n][4] for n, _ in order]],
                  ["MATH-500 greedy", *[pct(latest[("math500", k)]["accuracy"]) for _, k in order]],
                  ["GSM8K-100 greedy", *[pct(latest[("gsm8k100", k)]["accuracy"]) for _, k in order]],
                  ["AIME 25+26 greedy", *[pct(acc(aime.get(k), "greedy")) for _, k in order]],
                  ["AIME 25+26 mean@8 (T = 1)", *[pct(aime[k]["sampled"]["mean_at_8"]) if k in aime and "sampled" in aime[k] else QUEUED for _, k in order]],
+                 ["AIME 25+26 pass@8 (T = 1)", *[pct(aime[k]["sampled"]["pass_at_8"]) if k in aime and "sampled" in aime[k] else QUEUED for _, k in order]],
                  ["MATH-500 mean tokens", *[f"{latest[('math500', k)]['avg_generated_tokens']:.0f}" for _, k in order]]]
+    data["tables"]["checkpoint_transfer_aime"] = (["Metric (%)", "No RL", "128", "256", "512"], long_rows)
     y = table(2, y, ["Metric (%)", "No RL", "128", "256", "512"], long_rows, [0.40, 0.15, 0.15, 0.15, 0.15])
     caption = "128 to 512: MATH-500 fixes/breaks 36/28, GSM8K 13/2."
     if intervals:
@@ -628,6 +672,8 @@ def build_poster(data, destination, snapshot_date):
     data["tables"]["sampled_distribution"] = (["Policy", "All 8 correct %", "All 8 wrong %", "Answer entropy", "Mean tokens", "Cap-hit %"], sharp_rows)
     retention = {r[0].replace("~", " "): r for r in data["tables"]["retention"][1]}
     text(columns[2], y - 0.12, f"Pass@1 +{float(temps['512'][2]) - float(temps['No RL'][2]):.0f} pts vs pass@8 +{float(temps['512'][4]) - float(temps['No RL'][4]):.0f}; answer entropy (nats) falls {100 * (1 - float(entropy['512']) / float(entropy['No RL'])):.0f}%.\n"
+         f"3000-token cap hits: {pct(data['sampled_diagnostics']['base']['truncation_rate'])}% to "
+         f"{pct(data['sampled_diagnostics']['step512']['truncation_rate'])}% (Dev100, T=1, 800 responses/policy).\n"
          f"Limited probes (original LR 1e-6): PPL {retention['No RL'][1]} vs {retention['GRPO'][1]}, BoolQ {retention['No RL'][2]} vs {retention['GRPO'][2]}, ARC {retention['No RL'][3]} vs {retention['GRPO'][3]}; not broad retention evidence.", size=17)
     y -= 1.3
 
@@ -765,6 +811,10 @@ def main():
     study = output_dir("rl_1p5b_study")
     campaign = project_root() / "results/checkpoint_ablations_20261113"
     data, sources = load_evidence(study, campaign)
+    logo_path = destination / "assets/PU-H-Full-RGB.png"
+    sources[str(logo_path)] = {"path": str(logo_path), "sha256": digest(logo_path),
+                              "source_url": "https://www.purdue.edu/brand-studio/wp-content/uploads/2026/07/purdue-university-logo.zip",
+                              "archive_member": "Signature Logo/RGB/PNGs/PU-H-Full-RGB.png"}
     metadata = build_poster(data, destination, args.snapshot_date.isoformat())
     (destination / "evidence.json").write_text(json.dumps({"generated_at_utc": datetime.now(timezone.utc).isoformat(),
         **metadata, "snapshot_date": args.snapshot_date.isoformat(), "snapshot_timezone": "America/Indianapolis", "sources": sources, "tables": data["tables"], "transition_matrix": data["transition"],

@@ -22,11 +22,11 @@ Training uses 512 Level 3-5 problems from MATH train. Another 300 disjoint probl
 
 ## Main Results and Supervision Controls
 
-*Point to Sections 2 and 3.*
+*Point to Sections 2 and 3. AIME is pooled across 2025 and 2026, totaling 60 problems. NR means that model was not evaluated on AIME, not zero accuracy.*
 
-The clearest result is the improvement over the original model. On MATH-500, accuracy rises from 34.8 percent to 70.4 percent after 512 GRPO updates. On GSM8K-100, it rises from 38 to 85 percent. AIME remains much harder: the final GRPO model solves four of the pooled 60 problems, compared with two for the original model.
+The clearest result is the improvement over the original model. On MATH-500, accuracy rises from 34.8 percent to 70.4 percent after 512 GRPO updates. On GSM8K-100, it rises from 38 to 85 percent. The paired 95 percent confidence intervals for these gains are 30.6 to 40.6 and 36 to 58 percentage points, respectively. These quantify uncertainty across problems, not training seeds. The pooled AIME score rises from two to four solved problems out of 60.
 
-Supervised adaptation is not automatically better. In our matched-source follow-ups, human-solution SFT reaches 46.2 percent on MATH-500, while training on the base model's own correct, terminated solutions reaches 61.8 percent. Both remain below the tuned GRPO result. These methods share source problems, but not identical training cost or target counts.
+Supervised adaptation is not automatically better. Human-solution SFT reaches 46.2 percent on MATH-500, while rejection-sampling fine-tuning, or RFT, reaches 61.8 percent. RFT is also supervised training, but uses the base model's own correct responses. Its targets may fit the model's generation style better, but it also has 967 targets from 377 problems versus 512 human solutions. Both train for three full passes: 96 optimizer updates for SFT and 183 for RFT. These are small controls, not fully tuned or compute-matched alternatives to RL. We have not isolated which difference explains the gain. RFT actually truncates more often, so better stopping is not the explanation.
 
 ## What Changes the Training Outcome
 
@@ -44,7 +44,7 @@ The training curves show reward increasing while entropy and response length fal
 
 The pass-at-k plot asks whether at least one of k sampled answers is correct. On the same Dev100 problems, sampled pass-at-one improves from about 29 to 73 percent, while pass-at-eight improves from 79 to 90 percent.
 
-This suggests a large increase in reliability, with a smaller increase in sampled solution coverage. It does not establish that RL creates entirely new reasoning skills. The response-length distributions also shift toward shorter outputs.
+This suggests a large increase in reliability, with a smaller increase in sampled solution coverage. It does not establish that RL creates entirely new reasoning skills. Responses also become shorter, and hits on the 3,000-token limit fall from 10.6 to 2.1 percent on this matched sampled evaluation.
 
 Longer training does not help every evaluation equally. From 128 to 512 updates, development accuracy falls from 75 to 69 percent, while GSM8K rises from 74 to 85 percent. The MATH-500 increase is small and its paired confidence interval includes zero. There is no single checkpoint that is best on every measure.
 

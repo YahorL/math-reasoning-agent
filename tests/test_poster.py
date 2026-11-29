@@ -1,9 +1,32 @@
 import unittest
+from pathlib import Path
+import struct
 
-from scripts.paper.prepare_poster import A0_MM, check_atlas_metric, ecdf, inference_choice_series, sampled_diagnostics, supervision_rows, transition_matrix, validate_recovered_result
+from scripts.paper.prepare_poster import A0_MM, aime_year_metrics, check_atlas_metric, ecdf, inference_choice_series, sampled_diagnostics, supervision_rows, transition_matrix, validate_recovered_result
 
 
 class PosterTests(unittest.TestCase):
+    def test_aime_breakdown_requires_complete_years_and_matches_pool(self):
+        rows = [{"source_index": i, "type": "AIME 2025" if i < 30 else "AIME 2026",
+                 "candidates": [{"correct": i % 2 == 0}]} for i in range(60)]
+        result = aime_year_metrics(rows, .5)
+        self.assertEqual(result["AIME 2025"], {"n": 30, "accuracy": .5})
+        self.assertEqual(result["AIME 2026"], {"n": 30, "accuracy": .5})
+        for invalid in (rows[:-1], rows[:-1] + [rows[0]],
+                        [{**rows[0], "type": "Other"}] + rows[1:],
+                        [{**rows[0], "candidates": [{"correct": 1}]}] + rows[1:]):
+            with self.assertRaises(ValueError):
+                aime_year_metrics(invalid, .5)
+        with self.assertRaises(ValueError):
+            aime_year_metrics(rows, .6)
+
+    def test_official_horizontal_logo_is_bundled(self):
+        data = (Path(__file__).resolve().parents[1] / "docs/poster/assets/PU-H-Full-RGB.png").read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        width, height = struct.unpack(">II", data[16:24])
+        self.assertGreater(width, 1000)
+        self.assertGreater(width / height, 4)
+
     def test_inference_panels_keep_protocols_and_denominators_separate(self):
         inference = [{"checkpoint": model, "mode": "sampled", "temperature": t, "cap": 3000,
                       "selected_accuracy": .8} for model in ("base", "step128", "step256", "step512")

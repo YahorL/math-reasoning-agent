@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-11-28T21:18:57.532141+00:00",
+  "generated_at_utc": "2026-11-29T02:51:47.945105+00:00",
   "size_mm": [
     1189,
     841
@@ -2492,6 +2492,30 @@
       "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/runs/dr_grpo_lr3e-06/train_history.json",
       "sha256": "7dc362db3638b953f55cea0818d32bf6b87de2ef7dfb9e57e9a5a82ff24a84f5"
     },
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_0_config.json": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_0_config.json",
+      "sha256": "360c79166ffe3ed883c6e3e4363b0c123a4b30ac0cb03c59850eb9206e0f7673"
+    },
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_0.jsonl": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_0.jsonl",
+      "sha256": "fec5adec5cf8228b4759854381aebc8395d67acd52b801610315ac1e5859acd5"
+    },
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_1_config.json": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_1_config.json",
+      "sha256": "93a795e8477681cdb2950ce3048fc7197e2f55e25254ccce963780b2e57e2430"
+    },
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_1.jsonl": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_1.jsonl",
+      "sha256": "02e2ccd73e3d56b9848b1d2b90ccd90fae8a931ea4f0c6788b61e95e5cf41442"
+    },
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_2_config.json": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_2_config.json",
+      "sha256": "9720e69ebbc8cb592a61d96a27bfb96989e1a3b106c69525a05ce9dbc3bc40d9"
+    },
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_2.jsonl": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/drgrpo_lr_20261115/external/evaluations/dr_grpo_lr3e-06/aime/greedy/dr_grpo/shard_2.jsonl",
+      "sha256": "cf4ed1b556b79538f007305327dbd6a285fd3f889ddc5b98c3233541a164de52"
+    },
     "/home/pham156/math-reasoning-agent/docs/problem_case_studies/case_summaries.json": {
       "path": "/home/pham156/math-reasoning-agent/docs/problem_case_studies/case_summaries.json",
       "sha256": "951ba7e470dcf4356fd4b4fd1452fb35cb70c8f8549c84a6cc0faf742563d926"
@@ -2715,6 +2739,12 @@
     "/home/pham156/math-reasoning-agent/docs/results_compendium/completed_results.pdf": {
       "path": "/home/pham156/math-reasoning-agent/docs/results_compendium/completed_results.pdf",
       "sha256": "b9fe06d2395ff95dec0d9b9810505273c4c3f00597a2bc1c9eea98b0746a4382"
+    },
+    "/home/pham156/math-reasoning-agent/docs/poster/assets/PU-H-Full-RGB.png": {
+      "path": "/home/pham156/math-reasoning-agent/docs/poster/assets/PU-H-Full-RGB.png",
+      "sha256": "c06cd20e6d0e6fdf5d5e7359898104669774914bbbc5169fe6eb244f8bed6aa8",
+      "source_url": "https://www.purdue.edu/brand-studio/wp-content/uploads/2026/07/purdue-university-logo.zip",
+      "archive_member": "Signature Logo/RGB/PNGs/PU-H-Full-RGB.png"
     }
   },
   "tables": {
@@ -3312,6 +3342,73 @@
         ]
       ]
     ],
+    "main_results": [
+      [
+        "Model (accuracy %)",
+        "Dev300",
+        "MATH-500",
+        "GSM8K-100",
+        "AIME 25+26"
+      ],
+      [
+        [
+          "No RL (base)",
+          "45.0",
+          "34.8",
+          "38.0",
+          "3.3"
+        ],
+        [
+          "SFT, human solutions (original)",
+          "40.3",
+          "47.8",
+          "70.0",
+          "1.7"
+        ],
+        [
+          "RFT, model-generated targets (full)",
+          "70.7",
+          "61.8",
+          "72.0",
+          "8.3"
+        ],
+        [
+          "GRPO, LR 1e-6, 128 updates",
+          "72.3",
+          "67.4",
+          "73.0",
+          "NR"
+        ],
+        [
+          "Dr. GRPO, LR 1e-6, 128 updates",
+          "68.3",
+          "65.2",
+          "75.0",
+          "NR"
+        ],
+        [
+          "GRPO, LR 3e-6, 128 updates",
+          "75.0",
+          "68.8",
+          "74.0",
+          "5.0"
+        ],
+        [
+          "Dr. GRPO, LR 3e-6, 128 updates",
+          "68.7",
+          "67.8",
+          "80.0",
+          "5.0"
+        ],
+        [
+          "GRPO, LR 3e-6, 512 updates",
+          "69.0",
+          "70.4",
+          "85.0",
+          "6.7"
+        ]
+      ]
+    ],
     "supervision_complete": [
       [
         "Targets",
@@ -3337,6 +3434,73 @@
           "72.0",
           "8.3",
           "2675"
+        ]
+      ]
+    ],
+    "checkpoint_transfer_aime": [
+      [
+        "Metric (%)",
+        "No RL",
+        "128",
+        "256",
+        "512"
+      ],
+      [
+        [
+          "Dev300 greedy",
+          "45.0",
+          "75.0",
+          "73.3",
+          "69.0"
+        ],
+        [
+          "Dev100 sampled@1 (T = 1)",
+          "29.38",
+          "65.50",
+          "68.00",
+          "73.25"
+        ],
+        [
+          "MATH-500 greedy",
+          "34.8",
+          "68.8",
+          "69.6",
+          "70.4"
+        ],
+        [
+          "GSM8K-100 greedy",
+          "38.0",
+          "74.0",
+          "75.0",
+          "85.0"
+        ],
+        [
+          "AIME 25+26 greedy",
+          "3.3",
+          "5.0",
+          "6.7",
+          "6.7"
+        ],
+        [
+          "AIME 25+26 mean@8 (T = 1)",
+          "1.7",
+          "3.8",
+          "4.2",
+          "4.6"
+        ],
+        [
+          "AIME 25+26 pass@8 (T = 1)",
+          "10.0",
+          "15.0",
+          "15.0",
+          "18.3"
+        ],
+        [
+          "MATH-500 mean tokens",
+          "1665",
+          "665",
+          "673",
+          "626"
         ]
       ]
     ],
@@ -3852,8 +4016,32 @@
       },
       {
         "section": "AIME 2025 and 2026",
+        "label": "base_no_rl",
+        "cohort": "AIME 2025 greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
+        "label": "base_no_rl",
+        "cohort": "AIME 2026 greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
         "label": "step128",
         "cohort": "pooled greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
+        "label": "step128",
+        "cohort": "AIME 2025 greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
+        "label": "step128",
+        "cohort": "AIME 2026 greedy",
         "metric": "accuracy"
       },
       {
@@ -3864,8 +4052,32 @@
       },
       {
         "section": "AIME 2025 and 2026",
+        "label": "step256",
+        "cohort": "AIME 2025 greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
+        "label": "step256",
+        "cohort": "AIME 2026 greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
         "label": "step512",
         "cohort": "pooled greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
+        "label": "step512",
+        "cohort": "AIME 2025 greedy",
+        "metric": "accuracy"
+      },
+      {
+        "section": "AIME 2025 and 2026",
+        "label": "step512",
+        "cohort": "AIME 2026 greedy",
         "metric": "accuracy"
       },
       {
