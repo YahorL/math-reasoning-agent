@@ -101,6 +101,7 @@ def sampled_diagnostics(rows, expected=100):
             "all_correct_rate": sum(c == 8 for c in counts) / expected,
             "all_wrong_rate": sum(c == 0 for c in counts) / expected,
             "lengths": [c["generated_tokens"] for c in candidates],
+            "finished_lengths": [c["generated_tokens"] for c in candidates if not c["truncated"]],
             "avg_tokens": sum(c["generated_tokens"] for c in candidates) / len(candidates),
             "truncation_rate": sum(c["truncated"] for c in candidates) / len(candidates)}
 
@@ -206,7 +207,7 @@ def validate_recovered_result(result):
 
 def supervision_rows(sft):
     rows = []
-    for label, source in (("gt_full", "Human solutions"), ("rft_full", "Verified model samples")):
+    for label, source in (("gt_full", "Human SFT (3 passes)"), ("rft_full", "RFT (3 passes)")):
         entry = sft.get(label)
         if not entry or any(b not in entry for b in ("dev300", "math500", "gsm8k100", "aime")):
             raise ValueError("Poster supervision comparison requires complete cohorts")
@@ -489,7 +490,7 @@ def build_poster(data, destination, snapshot_date):
     text(1, y - 1.78,
          "Qwen2.5-Math-1.5B base  |  Full-parameter GRPO / Dr. GRPO\n"
          "MATH train (Levels 3-5): 512 unique training problems; 300 held out for tuning\n"
-         "Tests: MATH-500, GSM8K-100, AIME 2025/26 (30 each); greedy, cap 3000", size=19)
+         "Tests: MATH-500, GSM8K-100, AIME 2025 + 2026 (30/year); greedy, cap 3000", size=19)
     y -= 2.95
     for i, label in enumerate(("Math problem", "4 sampled solutions", "Verified answer", "Policy update")):
         x = columns[0] + i * 3.7
@@ -545,7 +546,7 @@ def build_poster(data, destination, snapshot_date):
     sft_rows = supervision_rows(sft)
     data["tables"]["supervision_complete"] = (["Targets", "Dev300", "MATH-500", "GSM8K", "AIME", "Dev tokens"], sft_rows)
     y = table(0, y, ["Training targets", "Dev300", "MATH-500", "GSM8K", "AIME all", "Dev tokens"], sft_rows, [0.32, 0.14, 0.15, 0.13, 0.12, 0.14])
-    text(1, y - 0.12, "Same 512 source problems, different retained target counts; not compute-matched to RL.\nCase review: RFT can return the correct 52 packages while giving an invalid digit count.\nCorrect final-answer reward is not proof verification.", size=18, color=muted)
+    text(1, y - 0.12, f"Dev cap hits: matched SFT {sft['gt_full']['dev300']['truncated']}/300; RFT {sft['rft_full']['dev300']['truncated']}/300. Not compute-matched to RL.\nCase review: RFT can return the correct 52 packages while giving an invalid digit count.\nCorrect final-answer reward is not proof verification.", size=18, color=muted)
     y -= 1.35
 
     y = heading(0, y, "04", "Which training changes help?", "One factor at a time around the stated anchor. Single-run differences are not estimates of training-seed uncertainty.")
@@ -563,7 +564,7 @@ def build_poster(data, destination, snapshot_date):
     text(1, bottom_left - 1.0, "Reading solutions, not just scores", size=22, weight="bold")
     text(1, bottom_left - 1.48,
          "Genuine algebra fix: base returns 1; GRPO uses a common base and gets $3-2\\sqrt{2}$.\n"
-         "Longer training finds a quadratic factor, but loses a correct probability $9/34$ to $1/4$.\n"
+         "Longer training finds a quadratic factor, but changes correct $9/34$ to incorrect $1/4$.\n"
          "Selected cases illustrate gains and regressions; they do not estimate error frequency.", size=18)
 
     # ---------------- Column 2 ----------------
@@ -618,25 +619,36 @@ def build_poster(data, destination, snapshot_date):
 
     y = heading(1, y, "07", "Reliability, coverage and response cost", "Complete Dev100 evaluation: the same 100 problems, eight samples each, T = 1 and a 3000-token cap.")
     ax_pass = axis(1, .95, 3.85, w=5.65, h=y - 4.4, title="Oracle pass@k")
-    ax_length = axis(1, 8.35, 3.85, w=5.65, h=y - 4.4, title="Response-length distribution")
+    ax_length = axis(1, 8.65, 3.85, w=5.35, h=y - 4.4, title="Response-length distributions")
     styles = (("base", "No RL", COLORS["baseline"], "--"),
               ("step128", "GRPO 128", COLORS["grpo"], "-"),
               ("step256", "GRPO 256", "#CC79A7", ":"),
               ("step512", "GRPO 512", "#009E73", "-."))
-    for model, label, color, style in styles:
+    for index, (model, label, color, style) in enumerate(styles):
         diagnostic = data["sampled_diagnostics"][model]
         xs = list(range(1, 9))
         line(ax_pass, "sampled_pass_at_k", model, xs, [100 * diagnostic["pass_at_k"][str(k)] for k in xs],
              color=color, linestyle=style, marker="o", markersize=5, linewidth=2.3, label=label)
-        xs, ys = ecdf(diagnostic["lengths"])
-        line(ax_length, "sampled_length_ecdf", model, xs, ys, color=color, linestyle=style,
-             drawstyle="steps-post", linewidth=2.3, label=label)
+        counts, edges = np.histogram(diagnostic["finished_lengths"], bins=np.arange(0, 3001, 100))
+        rates = np.convolve(counts / diagnostic["responses"] * 100, [0.25, 0.5, 0.25], mode="same")
+        centers = (edges[:-1] + edges[1:]) / 2
+        row = 3 - index
+        curve = row + rates / 25
+        ax_length.fill_between(centers, row, curve, color=color, alpha=.32)
+        ax_length.plot(centers, curve, color=color, linewidth=1.8)
+        record("sampled_length_distribution_smoothed", model, centers, rates)
+        median = float(np.median(diagnostic["lengths"]))
+        ax_length.plot([median, median], [row, row + .67], color=ink, linestyle=":", linewidth=1)
+        ax_length.bar(3000, 100 * diagnostic["truncation_rate"] / 25, width=90, bottom=row,
+                      color=color, edgecolor="white", hatch="//")
+        record("sampled_length_cap_hit_pct", model, [3000], [100 * diagnostic["truncation_rate"]])
+        ax_length.text(3100, row + .2, f"{pct(diagnostic['truncation_rate'])}%", fontsize=12, va="center")
+        ax_length.text(0, row + .68, f"{label}  median {median:.0f}", fontsize=13, va="bottom")
     ax_pass.set(xlabel="Candidate budget k", ylabel="Pass@k (%)", xticks=range(1, 9), xlim=(.8, 8.2), ylim=(20, 100))
-    ax_length.set(xlabel="Generated tokens per response", ylabel="Cumulative fraction", xlim=(0, 3050),
-                  ylim=(0, 1.02), xticks=[0, 1000, 2000, 3000])
-    for ax in (ax_pass, ax_length):
-        ax.legend(fontsize=14, frameon=False, loc="lower right")
-    text(columns[1], 2.65, "Left: exact subset estimator from the eight saved correctness labels, not new generations.\nRight: all 800 responses per policy, including wrong and truncated outputs.\nOracle pass@k is answer availability; Section 11 measures what voting actually selects.", size=18, color=muted)
+    ax_length.set(xlabel="Generated tokens (cap 3000)", xlim=(0, 3450), ylim=(-.05, 4),
+                  xticks=[0, 1000, 2000, 3000], yticks=[])
+    ax_pass.legend(fontsize=14, frameon=False, loc="lower right")
+    text(columns[1], 2.65, "Left: exact subset estimator from eight saved correctness labels, not new generations.\nRight: smoothed 100-token bins; dotted = median; hatched = cap-hit percentage (800 responses/policy).\nOracle pass@k is answer availability; Section 11 measures what voting actually selects.", size=18, color=muted)
 
     # ---------------- Column 3 ----------------
     y = heading(2, top, "08", "Longer training: development vs transfer", "More passes over the same 512 problems raise training fit and GSM8K accuracy; greedy dev300 peaks at 128 and MATH-500 stays flat.")
@@ -671,7 +683,7 @@ def build_poster(data, destination, snapshot_date):
               [.13, .18, .17, .20, .17, .15])
     data["tables"]["sampled_distribution"] = (["Policy", "All 8 correct %", "All 8 wrong %", "Answer entropy", "Mean tokens", "Cap-hit %"], sharp_rows)
     retention = {r[0].replace("~", " "): r for r in data["tables"]["retention"][1]}
-    text(columns[2], y - 0.12, f"Pass@1 +{float(temps['512'][2]) - float(temps['No RL'][2]):.0f} pts vs pass@8 +{float(temps['512'][4]) - float(temps['No RL'][4]):.0f}; answer entropy (nats) falls {100 * (1 - float(entropy['512']) / float(entropy['No RL'])):.0f}%.\n"
+    text(columns[2], y - 0.12, f"RL improves reliability more than sampled coverage: pass@1 +{float(temps['512'][2]) - float(temps['No RL'][2]):.0f} vs pass@8 +{float(temps['512'][4]) - float(temps['No RL'][4]):.0f} pts.\n"
          f"3000-token cap hits: {pct(data['sampled_diagnostics']['base']['truncation_rate'])}% to "
          f"{pct(data['sampled_diagnostics']['step512']['truncation_rate'])}% (Dev100, T=1, 800 responses/policy).\n"
          f"Limited probes (original LR 1e-6): PPL {retention['No RL'][1]} vs {retention['GRPO'][1]}, BoolQ {retention['No RL'][2]} vs {retention['GRPO'][2]}, ARC {retention['No RL'][3]} vs {retention['GRPO'][3]}; not broad retention evidence.", size=17)
@@ -711,7 +723,7 @@ def build_poster(data, destination, snapshot_date):
     selection = [[r[0], r[1], *r[3:]] for r in data["tables"]["external_selection"][1]]
     y = table(2, y, ["Benchmark", "Policy", "Greedy", "Vote", "Token cost x"], selection, [0.29, 0.13, 0.17, 0.17, 0.24], row_h=0.35, size=17)
     recovered = data["recovered_selection"]
-    text(columns[2], y - 0.12, f"MATH-500 at 512: majority {100*recovered['majority_rate']:.1f}%; oracle@8 {100*recovered['pass_at_8']:.1f}%; {recovered['missed_correct']} missed-correct cases.\nOracle availability is not selected accuracy. Extra sampling gives small gains at high token cost.", size=17, color=muted)
+    text(columns[2], y - 0.12, f"MATH-500 at 512: majority exists for {100*recovered['majority_rate']:.1f}% of problems; oracle@8 {100*recovered['pass_at_8']:.1f}%; {recovered['missed_correct']} missed-correct cases.\nOracle availability is not selected accuracy. Extra sampling gives small gains at high token cost.", size=17, color=muted)
     y -= 1.05
     choices = inference_choice_series(data["inference"]["runs"], data["followup"]["saved"])
     ax = axis(2, .85, y - 2.0, w=5.75, h=1.65, title="Dev100: inference temperature")
@@ -789,7 +801,7 @@ def build_poster(data, destination, snapshot_date):
             "supervised_control": "rft_full; fixed arm, not development-max selection",
             "hyperparameter_presentation": "tables only", "plotted_records": len(panels),
             "inference_ablation_complete": data["inference_complete"], "new_result_status": status,
-            "section_7": {"plots": ["oracle_pass_at_k", "response_length_ecdf"], "complete": True,
+            "section_7": {"plots": ["oracle_pass_at_k", "response_length_distribution"], "complete": True,
                           "problems_per_policy": 100, "responses_per_policy": 800, "temperature": 1.0},
             "status_definition": "new_result_status means summary available, not every campaign complete",
             "dense_measured_positions": len(curve), "dense_scheduled_positions": 33,

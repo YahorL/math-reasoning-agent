@@ -83,7 +83,7 @@ class PosterTests(unittest.TestCase):
         entry = {b: {"n": n, "accuracy": .5, "avg_generated_tokens": 100} for b, n in
                  (("dev300", 300), ("math500", 500), ("gsm8k100", 100), ("aime", 60))}
         rows = supervision_rows({"gt_full": entry, "rft_full": entry, "gt_lora": {"dev300": {"accuracy": 1.}}})
-        self.assertEqual([r[0] for r in rows], ["Human solutions", "Verified model samples"])
+        self.assertEqual([r[0] for r in rows], ["Human SFT (3 passes)", "RFT (3 passes)"])
         with self.assertRaises(ValueError):
             supervision_rows({"gt_full": entry, "rft_full": {**entry, "math500": {"n": 488}}})
 

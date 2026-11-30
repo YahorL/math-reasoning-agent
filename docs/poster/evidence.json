@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-11-29T02:51:47.945105+00:00",
+  "generated_at_utc": "2026-11-30T03:22:57.017016+00:00",
   "size_mm": [
     1189,
     841
@@ -12,7 +12,7 @@
   "publication_reference_seed": 0,
   "supervised_control": "rft_full; fixed arm, not development-max selection",
   "hyperparameter_presentation": "tables only",
-  "plotted_records": 5238,
+  "plotted_records": 2162,
   "inference_ablation_complete": true,
   "new_result_status": {
     "sft": true,
@@ -26,7 +26,7 @@
   "section_7": {
     "plots": [
       "oracle_pass_at_k",
-      "response_length_ecdf"
+      "response_length_distribution"
     ],
     "complete": true,
     "problems_per_policy": 100,
@@ -34,10 +34,10 @@
     "temperature": 1.0
   },
   "status_definition": "new_result_status means summary available, not every campaign complete",
-  "dense_measured_positions": 19,
+  "dense_measured_positions": 33,
   "dense_scheduled_positions": 33,
-  "dense_campaign_complete": false,
-  "snapshot_date": "2026-11-28",
+  "dense_campaign_complete": true,
+  "snapshot_date": "2026-11-29",
   "snapshot_timezone": "America/Indianapolis",
   "sources": {
     "controls_exploration_20261014/summary.json": {
@@ -2476,9 +2476,9 @@
       "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/aime_checkpoints_20261115/summary.json",
       "sha256": "76354dc3cea258fc016a9e2a6d2722271adf55dc4d30f358b07e070b0547f333"
     },
-    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/dense_replay_20261115/curve_partial.json": {
-      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/dense_replay_20261115/curve_partial.json",
-      "sha256": "7eafbe94433fc9dff54d65c120fa5fba2e78940b6b26c7bc7866edc2372de834"
+    "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/dense_replay_20261115/curve.json": {
+      "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/dense_replay_20261115/curve.json",
+      "sha256": "a8a1abcd5490a215ed2598059b8ef32ca55b72c49a54b1fa0623effab591e73d"
     },
     "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/regrade_20261120/paired_intervals.json": {
       "path": "/scratch/gilbreth/pham156/math-reasoning-agent/outputs/rl_1p5b_study/regrade_20261120/paired_intervals.json",
@@ -3420,7 +3420,7 @@
       ],
       [
         [
-          "Human solutions",
+          "Human SFT (3 passes)",
           "43.7",
           "46.2",
           "70.0",
@@ -3428,7 +3428,7 @@
           "2178"
         ],
         [
-          "Verified model samples",
+          "RFT (3 passes)",
           "70.7",
           "61.8",
           "72.0",

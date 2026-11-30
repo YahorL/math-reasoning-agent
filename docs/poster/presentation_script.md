@@ -26,7 +26,7 @@ Training uses 512 Level 3-5 problems from MATH train. Another 300 disjoint probl
 
 The clearest result is the improvement over the original model. On MATH-500, accuracy rises from 34.8 percent to 70.4 percent after 512 GRPO updates. On GSM8K-100, it rises from 38 to 85 percent. The paired 95 percent confidence intervals for these gains are 30.6 to 40.6 and 36 to 58 percentage points, respectively. These quantify uncertainty across problems, not training seeds. The pooled AIME score rises from two to four solved problems out of 60.
 
-Supervised adaptation is not automatically better. Human-solution SFT reaches 46.2 percent on MATH-500, while rejection-sampling fine-tuning, or RFT, reaches 61.8 percent. RFT is also supervised training, but uses the base model's own correct responses. Its targets may fit the model's generation style better, but it also has 967 targets from 377 problems versus 512 human solutions. Both train for three full passes: 96 optimizer updates for SFT and 183 for RFT. These are small controls, not fully tuned or compute-matched alternatives to RL. We have not isolated which difference explains the gain. RFT actually truncates more often, so better stopping is not the explanation.
+Supervised adaptation is not automatically better. The original human-solution SFT run in Section 2 reaches 47.8 percent on MATH-500. The matched three-pass SFT run in Section 3 reaches 46.2 percent, while rejection-sampling fine-tuning, or RFT, reaches 61.8 percent. RFT is also supervised training, but uses the base model's own correct responses. Its targets may fit the model's generation style better, but it also has 967 targets from 377 problems versus 512 human solutions. Both train for three full passes: 96 optimizer updates for SFT and 183 for RFT. These are small controls, not fully tuned or compute-matched alternatives to RL. We have not isolated which difference explains the gain. On Dev300, RFT hits the token cap 249 times versus 209 for matched SFT, so better stopping does not explain its advantage.
 
 ## What Changes the Training Outcome
 
@@ -44,7 +44,7 @@ The training curves show reward increasing while entropy and response length fal
 
 The pass-at-k plot asks whether at least one of k sampled answers is correct. On the same Dev100 problems, sampled pass-at-one improves from about 29 to 73 percent, while pass-at-eight improves from 79 to 90 percent.
 
-This suggests a large increase in reliability, with a smaller increase in sampled solution coverage. It does not establish that RL creates entirely new reasoning skills. Responses also become shorter, and hits on the 3,000-token limit fall from 10.6 to 2.1 percent on this matched sampled evaluation.
+This suggests a large increase in reliability, with a smaller increase in sampled solution coverage. It does not establish that RL creates entirely new reasoning skills. The response-length distributions show that responses also become shorter; the hatched bars show that hits on the 3,000-token limit fall from 10.6 to 2.1 percent on this matched sampled evaluation.
 
 Longer training does not help every evaluation equally. From 128 to 512 updates, development accuracy falls from 75 to 69 percent, while GSM8K rises from 74 to 85 percent. The MATH-500 increase is small and its paired confidence interval includes zero. There is no single checkpoint that is best on every measure.
 
@@ -55,6 +55,8 @@ The problem-level plots show that aggregate scores hide both fixes and regressio
 *Point to Section 11: external table first, then the two Dev100 plots.*
 
 Extra sampling has a cost. On external MATH-500, eight-candidate voting raises the final GRPO model from 70.4 to 71.2 percent, at roughly eight times the generated-token cost.
+
+The 70.2 percent shown below the table is the share of problems where the eight candidates have a strict majority, not the accuracy of that majority.
 
 The two smaller plots investigate selection on Dev100. On the left, GRPO-512 voting reaches 84 percent at temperature 0.7, compared with 79 percent at either 0.4 or 1.0. More randomness is not automatically better.
 
