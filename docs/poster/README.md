@@ -21,7 +21,7 @@ A0 landscape, 1189 x 841 mm; print at actual size. The unchanged Purdue logo in 
 
 The two selected held-out MATH cases show a polynomial fix and probability regression. RFT returns 8 rather than 4 on the polynomial and correctly returns 9/34 on the probability case; both RFT outputs hit the token cap. These are illustrative paraphrases, not prevalence estimates. `reasoning_cases.json` and `rft_case_evidence.json` retain source details and exact excerpts; available scratch evidence is hash-checked during rebuilding.
 
-Dev300 means 300 held-out MATH train problems disjoint from the 512 training problems; Dev100 is a fixed subset. AIME 2025+2026 is pooled over 60 problems. RFT and RL are not compute-matched. Oracle availability is not selected accuracy. Token ratios compare voting output tokens with the same policy's greedy output tokens, not input tokens, runtime or FLOPs. Confidence intervals are across problems, not training seeds.
+Dev300 means 300 held-out MATH train problems disjoint from the 512 training problems; Dev100 is a fixed subset. AIME 2025+2026 is pooled over 60 problems. RFT and RL are not compute-matched. Oracle availability is not selected accuracy. Token ratios compare voting output tokens with the same policy's greedy output tokens, not input tokens, runtime or FLOPs.
 
 ## Rebuild
 

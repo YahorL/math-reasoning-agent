@@ -224,7 +224,7 @@ def build(source, destination):
     for x in (.15, .49, .85):
         arrow(method, (x, .17), (x, .135), scale=14)
     box(method, 0, .075, 1, .06, r"UPDATE ALL PARAMETERS: $\theta\leftarrow\theta-\eta\nabla_\theta\mathcal{L}$   |   RL: fresh rollouts; RFT: reuse targets", size=21)
-    text(method, 0, .06, "Li=response length; Lmax=3000; N=retained target tokens. Main RL: beta=0, LR=3e-6.\nAll use answer correctness, not proof-step verification; training compute is not matched.", size=18, color=muted)
+    text(method, 0, .06, "Li: response length; Lmax: 3000; N: retained tokens. RL and RFT are not compute-matched.", size=21)
 
     matched = section(0, 1.55, 6.85, "03", "Optimization: matched algorithms",
                       "Compare objectives at the same learning rate, not training loss alone.")
@@ -241,7 +241,7 @@ def build(source, destination):
             plot_series(ax, panel, name, label, color)
         ax.set(title=title, xlabel="Optimizer update", ylabel=ylabel)
         ax.legend(fontsize=13, frameon=False)
-    text(matched, 0, .06, "Curves: LR 3e-6; 128 updates; four rollouts/log; same source problems.", size=19, color=muted)
+    text(matched, 0, .06, "Curves: LR 3e-6; 128 updates; same training problems.", size=21)
 
     # Middle column: controlled interventions, then transfer and supervision controls.
     controls = section(1, 15.2, 14.1, "04", "Training controls & learning dynamics",
@@ -252,7 +252,7 @@ def build(source, destination):
     table(controls, 0, .60, .53, .18, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
     table(controls, .56, .64, .44, .14, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
     text(controls, .56, .61, "Anchors: T=1, G=4; beta=0, clip=0.2.\nNo variant beats its own anchor.", size=20, weight="bold")
-    text(controls, 0, .565, "Group-size arms match problems, not tokens/updates. Curves: 512 updates, four passes.\nMixed: both correct and incorrect among four answers to the same problem.\nMixed groups: 52.7% (pass 1) to 33.4% (pass 4).", size=19, color=muted)
+    text(controls, 0, .565, "Group sizes use the same problems, but different token budgets.\nMixed: correct and incorrect among four answers; 52.7% to 33.4% across passes.", size=21)
     for x, y, h, panel, title, ylabel in (
         (.08, .31, .16, "extended_reward", "Training reward", "Correctness reward"),
         (.08, .06, .14, "extended_entropy", "Token entropy", "Entropy"),
@@ -281,9 +281,8 @@ def build(source, destination):
             ", LR 3e-6, 128 updates", " 128 / LR 3e-6")
         renamed.append([name, *row[1:]])
     table(transfer, 0, .64, 1, .23, ["Policy", *headers[1:]], renamed, [.40, .15, .15, .15, .15], size=20)
-    text(transfer, 0, .625, "GRPO-128 vs base: MATH +34.0 pp [28.8, 39.0]; GSM +36.0 pp [25, 47].\n95% paired confidence intervals across problems, not training seeds.", size=18, color=muted)
     table(transfer, 0, .405, 1, .17, *tables["checkpoint_transfer_aime"], [.40, .15, .15, .15, .15], size=20)
-    text(transfer, 0, .37, "128 to 512: GSM8K +11 pp; development -6 pp. MATH-500 +1.6 pp\nis within paired statistical uncertainty. Later is not universally better.", size=22, weight="bold")
+    text(transfer, 0, .37, "128 to 512: GSM8K +11 pp; development -6 pp; MATH-500 +1.6 pp.\nLater training transfers unevenly across benchmarks.", size=22, weight="bold")
     categories = [r for r in points if r["panel"] == "category_accuracy"]
     names = list(dict.fromkeys(r["series"] for r in categories))
     models = ("base_no_rl", "step128", "step256", "step512")
@@ -302,8 +301,7 @@ def build(source, destination):
     efficiency_labels = {"MATH-500 mean output tokens": "Mean tokens", "MATH-500 cap hits / 500": "Cap hits / 500"}
     efficiency = [[efficiency_labels[r[0]], *r[1:]] for r in efficiency]
     table(transfer, .64, .09, .36, .18, ["Measure", "RFT", "RL-512"], efficiency, [.55, .22, .23], size=21)
-    text(transfer, 0, .055, "Accuracy varies by topic; RFT generates more tokens and reaches the cap more often.", size=18, color=muted)
-    text(transfer, 0, .025, "NR = not run. AIME: 60 pooled problems. RFT is not compute-matched.", size=19, color=muted)
+    text(transfer, 0, .045, "NR: not run. AIME: 60 pooled problems. RFT is not compute-matched.", size=21)
 
     # Right column: reliability versus coverage, followed by the cost of selection.
     reliability = section(2, 15.2, 14.1, "06", "Reliability is not oracle coverage",
@@ -359,7 +357,7 @@ def build(source, destination):
         plot_series(ax, "selection_rule_budget", name, label, color, marker="o", markersize=4)
     ax.set(title="Dev100: selection rule", xlabel="Candidate budget (RL-256, T=0.4)", ylabel="Selected accuracy (%)", xticks=(1, 2, 4, 8), ylim=(74, 94))
     ax.legend(fontsize=12, frameon=False, loc="upper left")
-    text(inference, 0, .22, "Selection-rule curves: retrospective subset/order averages of saved candidates,\nnot new generations or external benchmark scores. Cost counts output tokens only.", size=19, color=muted)
+    text(inference, 0, .22, "Selection curves reuse saved candidates; costs count output tokens only.", size=21)
 
     conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 3.4 / height])
     conclusion.set_axis_off()

@@ -24,7 +24,7 @@ Our reward, temperature, group-size, KL and clipping variants do not beat their 
 
 ## 5. Generalization and Cases
 
-GRPO-128 raises MATH-500 accuracy from 34.8 to 68.8 percent. By 512 updates it reaches 70.4 percent, while GSM8K reaches 85 percent. However, development accuracy falls from 75 to 69 percent between updates 128 and 512. Longer training therefore transfers unevenly; the small MATH-500 increment is within paired statistical uncertainty.
+GRPO-128 raises MATH-500 accuracy from 34.8 to 68.8 percent. By 512 updates it reaches 70.4 percent, while GSM8K reaches 85 percent. However, development accuracy falls from 75 to 69 percent between updates 128 and 512. Longer training therefore transfers unevenly across benchmarks.
 
 The category heatmap shows topic-level differences. The adjacent RFT comparison separates accuracy from response cost. The selected examples below illustrate both directions: RL-512 fixes a polynomial factor using degree reduction, while RFT returns the wrong answer 8. On the probability case, RFT and RL-128 return 9/34 correctly, but RL-512 states 1/4. These are selected examples, not error-frequency estimates.
 
