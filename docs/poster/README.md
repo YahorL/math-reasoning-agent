@@ -13,9 +13,9 @@ A0 landscape, 1189 x 841 mm; print at actual size. The unchanged Purdue logo in 
 
 1. Motivation and setup: accuracy, reliability, transfer and cost; model and dataset splits.
 2. Methods: block-connected pseudocode for GRPO, Dr. GRPO and RFT; no redundant methods table.
-3. Matched optimization: development accuracy and training reward/length comparisons.
+3. Matched optimization: development accuracy across five learning rates and training reward/length comparisons. The rate table is frozen in `source_data/matched_learning_rates.json`.
 4. Training controls and dynamics: reward, sampling, KL and clipping tables; reward, mixed-reward groups, entropy and response-length plots.
-5. Generalization: algorithm and checkpoint tables, category heatmap and aligned RFT output-cost comparison.
+5. Generalization: algorithm, checkpoint and MATH-500 difficulty tables, category heatmap and aligned RFT output-cost comparison. Difficulty counts and source locations are frozen in `source_data/math500_difficulty.json`.
 6. Reliability: oracle pass@k, length distributions, sampled diagnostics and problem migration.
 7. Inference: voting accuracy and token-ratio table, temperature/selection controls, takeaways and future plan.
 

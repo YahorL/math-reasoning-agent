@@ -79,6 +79,11 @@ def build(source, destination):
     batches = budget["rollout_batches"]
     if len(batches) != 128 or [b["end_step"] for b in batches] != list(range(4, 513, 4)):
         raise ValueError("Mixed-reward plot requires all 128 rollout batches")
+    difficulty = json.loads((source / "math500_difficulty.json").read_text())["rows"]
+    if ([r["level"] for r in difficulty] != list(range(1, 6))
+            or sum(r["n"] for r in difficulty) != 500
+            or [sum(r["correct"][i] for r in difficulty) for i in range(5)] != [174, 309, 344, 339, 352]):
+        raise ValueError("MATH-500 difficulty counts do not match the complete benchmark")
     os.environ["MPLCONFIGDIR"] = str(cache_dir() / "matplotlib")
     import matplotlib
     matplotlib.use("Agg")
@@ -228,35 +233,31 @@ def build(source, destination):
 
     matched = section(0, 1.55, 6.85, "03", "Optimization: matched algorithms",
                       "Compare objectives at the same learning rate, not training loss alone.")
-    matched_rows = []
-    for name in ("GRPO", "Dr. GRPO"):
-        matched_rows.append([name, *[next(r[1] for r in tables["main_results"][1]
-                                          if r[0] == f"{name}, LR {rate}, 128 updates")
-                                    for rate in ("1e-6", "3e-6")]])
-    table(matched, 0, .66, 1, .14, ["Dev300 accuracy (%)", "LR 1e-6", "LR 3e-6"], matched_rows, size=22)
-    for x, panel, title, ylabel in ((.08, "method_reward", "Matched training reward", "Correctness reward"),
-                                    (.64, "method_completions/mean_length", "Matched response length", "Generated tokens")):
+    matched_rates = json.loads((source / "matched_learning_rates.json").read_text())
+    table(matched, 0, .66, 1, .14, ["Dev300 (%)", *matched_rates["rates"]],
+          matched_rates["rows"], [.25, .15, .15, .15, .15, .15], size=22)
+    for x, panel, title, ylabel in ((.08, "method_reward", "Training reward\nFraction correct during training", "Correctness reward"),
+                                    (.64, "method_completions/mean_length", "Response length\nTokens per training answer", "Generated tokens")):
         ax = chart(matched, x, .16, .35, .34)
         for name, label, color in (("grpo", "GRPO", COLORS[1]), ("dr_grpo", "Dr. GRPO", "#D55E00")):
             plot_series(ax, panel, name, label, color)
         ax.set(title=title, xlabel="Optimizer update", ylabel=ylabel)
         ax.legend(fontsize=13, frameon=False)
-    text(matched, 0, .06, "Curves: LR 3e-6; 128 updates; same training problems.", size=21)
+    text(matched, 0, .06, "Curves compare training correctness and answer length at LR 3e-6.", size=21)
 
     # Middle column: controlled interventions, then transfer and supervision controls.
     controls = section(1, 15.2, 14.1, "04", "Training controls & learning dynamics",
-                       "One factor at a time; compare each variant with its own anchor.")
+                       "One factor at a time; mixed groups contain both correct and incorrect answers.")
     text(controls, 0, .86, "T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
     left = [[r[0], r[1]] for r in tables["rewards"][1]] + [[r[0], r[1]] for r in tables["exploration"][1][1:]]
     right = [[r[0], r[1]] for r in tables["regularization"][1]]
     table(controls, 0, .60, .53, .18, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
     table(controls, .56, .64, .44, .14, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
-    text(controls, .56, .61, "Anchors: T=1, G=4; beta=0, clip=0.2.\nNo variant beats its own anchor.", size=20, weight="bold")
-    text(controls, 0, .565, "Group sizes use the same problems, but different token budgets.\nMixed: correct and incorrect among four answers; 52.7% to 33.4% across passes.", size=21)
+    text(controls, .56, .61, "Anchors: T=1, G=4; beta=0, clip=0.2.\nNo variant beats its own anchor.", size=21)
     for x, y, h, panel, title, ylabel in (
-        (.08, .31, .16, "extended_reward", "Training reward", "Correctness reward"),
-        (.08, .06, .14, "extended_entropy", "Token entropy", "Entropy"),
-        (.64, .06, .14, "extended_completions/mean_length", "Response length", "Generated tokens"),
+        (.08, .31, .16, "extended_reward", "Training reward\nFraction of answers correct", "Correctness reward"),
+        (.08, .06, .14, "extended_entropy", "Token entropy\nSpread of token probabilities", "Entropy"),
+        (.64, .06, .14, "extended_completions/mean_length", "Response length\nTokens per training answer", "Generated tokens"),
     ):
         ax = chart(controls, x, y, .35, h)
         plot_series(ax, panel, "trailing_mean", "GRPO", COLORS[1])
@@ -266,30 +267,32 @@ def build(source, destination):
     xs = [b["cumulative_completion_tokens"] / 1_000_000 for b in batches]
     ys = [100 * b["mixed_fraction"] for b in batches]
     smoothed = [sum(ys[max(0, i - 3):i + 1]) / min(i + 1, 4) for i in range(len(ys))]
-    ax.plot(xs, ys, color="#C5C5C5", linewidth=.7)
-    ax.plot(xs, smoothed, color=COLORS[1], linewidth=2.3)
+    ax.plot(xs, ys, color="#A0A0A0", linewidth=.7, label="Batch")
+    ax.plot(xs, smoothed, color=COLORS[1], linewidth=2.3, label="4-batch mean")
     ax.grid(axis="y", color="#E5E5E5")
-    ax.set(title="Mixed-reward groups", xlabel="Training output tokens (millions)", ylabel="Mixed groups (%)", ylim=(0, 100))
+    ax.set(title="Mixed-reward groups\nAnswers both correct and wrong", xlabel="Training output tokens (millions)", ylabel="Mixed groups (%)", ylim=(0, 100))
+    ax.legend(frameon=False, loc="upper right")
 
     transfer = section(1, 1.55, 13.0, "05", "Generalization & method comparison",
-                       "Greedy accuracy across development and external benchmarks.")
+                       "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.")
     headers, rows = tables["main_results"]
-    renamed = []
-    for row in rows:
-        name = row[0].replace("RFT, model-generated targets (full)", "RFT (3 passes)").replace(
-            ", LR 1e-6, 128 updates", " 128 / LR 1e-6").replace(
-            ", LR 3e-6, 128 updates", " 128 / LR 3e-6")
-        renamed.append([name, *row[1:]])
-    table(transfer, 0, .64, 1, .23, ["Policy", *headers[1:]], renamed, [.40, .15, .15, .15, .15], size=20)
-    table(transfer, 0, .405, 1, .17, *tables["checkpoint_transfer_aime"], [.40, .15, .15, .15, .15], size=20)
-    text(transfer, 0, .37, "128 to 512: GSM8K +11 pp; development -6 pp; MATH-500 +1.6 pp.\nLater training transfers unevenly across benchmarks.", size=22, weight="bold")
+    transposed = [[benchmark, *[row[i] for row in rows]] for i, benchmark in enumerate(headers[1:], start=1)]
+    table(transfer, 0, .66, 1, .21,
+          ["Benchmark", "Base", "RFT", "GRPO\n1e-6", "Dr. GRPO\n1e-6", "GRPO\n3e-6", "Dr. GRPO\n3e-6"],
+          transposed, [.19, .12, .12, .14, .15, .14, .14], size=20)
+    table(transfer, 0, .48, 1, .15, *tables["checkpoint_transfer_aime"], [.40, .15, .15, .15, .15], size=20)
+    text(transfer, 0, .465, "MATH-500 accuracy by dataset difficulty (%)", size=21, weight="bold")
+    difficulty_rows = [[str(r["level"]), str(r["n"]), *[f"{100 * count / r['n']:.1f}" for count in r["correct"]]]
+                       for r in difficulty]
+    table(transfer, 0, .285, 1, .155, ["Level", "n", "Base", "RFT", "GRPO 128", "Dr. 128", "GRPO 512"],
+          difficulty_rows, [.12, .09, .13, .13, .18, .17, .18], size=20)
     categories = [r for r in points if r["panel"] == "category_accuracy"]
     names = list(dict.fromkeys(r["series"] for r in categories))
     models = ("base_no_rl", "step128", "step256", "step512")
     values = [[float(next(r["y"] for r in categories if r["series"] == name and r["x"] == model)) for model in models] for name in names]
-    text(transfer, 0, .305, "MATH-500: CATEGORY ACCURACY (%)", size=21, weight="bold")
-    text(transfer, .64, .305, "RFT vs RL-512", size=21, weight="bold")
-    ax = chart(transfer, .22, .09, .34, .18)
+    text(transfer, 0, .255, "MATH-500: accuracy by topic (%)", size=21, weight="bold")
+    text(transfer, .64, .255, "RFT vs RL-512", size=21, weight="bold")
+    ax = chart(transfer, .22, .045, .34, .17)
     ax.imshow(values, vmin=0, vmax=100, cmap="YlGnBu", aspect="auto")
     ax.set(xticks=range(4), xticklabels=("Base", "128", "256", "512"), yticks=range(len(names)),
            yticklabels=[n.replace("Counting & Probability", "Count. & Prob.").replace("Intermediate Algebra", "Int. Algebra") for n in names])
@@ -300,8 +303,7 @@ def build(source, destination):
     efficiency = [r for r in tables["rft_grpo_efficiency"][1] if "mean output" in r[0] or "cap hits" in r[0]]
     efficiency_labels = {"MATH-500 mean output tokens": "Mean tokens", "MATH-500 cap hits / 500": "Cap hits / 500"}
     efficiency = [[efficiency_labels[r[0]], *r[1:]] for r in efficiency]
-    table(transfer, .64, .09, .36, .18, ["Measure", "RFT", "RL-512"], efficiency, [.55, .22, .23], size=21)
-    text(transfer, 0, .045, "NR: not run. AIME: 60 pooled problems. RFT is not compute-matched.", size=21)
+    table(transfer, .64, .045, .36, .17, ["Measure", "RFT", "RL-512"], efficiency, [.55, .22, .23], size=21)
 
     # Right column: reliability versus coverage, followed by the cost of selection.
     reliability = section(2, 15.2, 14.1, "06", "Reliability is not oracle coverage",
@@ -309,7 +311,7 @@ def build(source, destination):
     ax = chart(reliability, .075, .55, .37, .28)
     for policy, label, color in zip(POLICIES, LABELS, COLORS, strict=True):
         plot_series(ax, "sampled_pass_at_k", policy, label, color, marker="o", markersize=4)
-    ax.set(title="Oracle pass@k", xlabel="Candidate budget k", ylabel="At least one correct (%)", ylim=(20, 100), xticks=(1, 2, 4, 8))
+    ax.set(title="Oracle pass@k\nAt least one correct of k answers", xlabel="Candidate budget k", ylabel="At least one correct (%)", ylim=(20, 100), xticks=(1, 2, 4, 8))
     ax.legend(fontsize=13, frameon=False, loc="lower right")
     for i, (policy, label, color) in enumerate(zip(POLICIES, LABELS, COLORS, strict=True)):
         ax = chart(reliability, .62, .765 - i * .072, .37, .047)
@@ -324,10 +326,10 @@ def build(source, destination):
         else:
             ax.set(xlabel="Generated tokens (non-truncated)", xticks=(0, 1000, 2000, 3000))
             ax.tick_params(labelsize=13)
-    text(reliability, .62, .86, "Response-length distributions", size=22, weight="bold")
+    text(reliability, .58, .89, "Response lengths\nNon-truncated answer distribution", size=21, weight="bold")
     table(reliability, 0, .34, 1, .16, ["Policy", "All 8 correct %", "All 8 wrong %", "Answer entropy", "Mean tokens", "Cap-hit %"],
           tables["sampled_distribution"][1], [.15, .18, .17, .19, .16, .15], size=20)
-    text(reliability, 0, .305, "Base to RL-512: pass@1 +44 pp; pass@8 +11 pp.\nReliability improves more than sampled coverage; cap hits fall 10.6% to 2.1%.", size=22, weight="bold")
+    text(reliability, 0, .305, "Base to RL-512: pass@1 +44 pp; pass@8 +11 pp.\nReliability improves more than sampled coverage; cap hits fall 10.6% to 2.1%.", size=21)
     matrix = np.array(evidence["transition_matrix"])
     ax = chart(reliability, .10, .045, .34, .19)
     ax.imshow(matrix, origin="lower", cmap="Blues", aspect="auto")
@@ -338,7 +340,7 @@ def build(source, destination):
                 ax.text(j, i, str(matrix[i, j]), ha="center", va="center", fontsize=14,
                         color="white" if matrix[i, j] > matrix.max() * .55 else "black")
     ax.set(xlabel="Correct of 8 at update 512", ylabel="At update 128", xticks=(0, 4, 8), yticks=(0, 4, 8))
-    text(reliability, .51, .225, "PROBLEM-LEVEL MIGRATION\n100 questions; counts in cells.\n\nAll 8 correct: 27 to 47\nAll 8 wrong: 9 to 10\n\nGreater consistency coexists\nwith regressions and persistent failures.", size=23)
+    text(reliability, .51, .225, "PROBLEM-LEVEL MIGRATION\nCells: questions by correct samples.\n\nAll 8 correct: 27 to 47\nAll 8 wrong: 9 to 10\n\nGreater consistency coexists\nwith regressions and persistent failures.", size=23)
 
     inference = section(2, 1.55, 13.0, "07", "Inference: does extra compute pay off?",
                         "Eight samples at T=0.7; strict-majority vote, first-candidate fallback.")
@@ -346,27 +348,27 @@ def build(source, destination):
     cost_rows = cost_table(tables["external_selection"][1])
     cost_header = ["Benchmark", "Policy", "Greedy %", "Vote %", "Gain (pp)", "Token ratio"]
     table(inference, 0, .66, 1, .18, cost_header, cost_rows, [.24, .18, .14, .14, .14, .16], size=22)
-    text(inference, 0, .61, "Ratio = voting output tokens / the same policy's greedy output tokens.\nSmall observed gains at 5.8-8.4x cost; oracle availability is not selected accuracy.", size=22, weight="bold")
+    text(inference, 0, .61, "Ratio = voting output tokens / the same policy's greedy output tokens.\nSmall observed gains at 5.8-8.4x cost; oracle availability is not selected accuracy.", size=21)
     ax = chart(inference, .075, .29, .37, .21)
     for policy, label, color in zip(POLICIES, LABELS, COLORS, strict=True):
         plot_series(ax, "inference_temperature_vote", policy, label, color, marker="o", markersize=4)
-    ax.set(title="Dev100: sampling temperature", xlabel="Temperature (8 candidates)", ylabel="Vote accuracy (%)", xticks=(.4, .7, 1.), ylim=(20, 100))
+    ax.set(title="Sampling temperature\nVote accuracy at each temperature", xlabel="Temperature (8 candidates)", ylabel="Vote accuracy (%)", xticks=(.4, .7, 1.), ylim=(20, 100))
     ax.legend(fontsize=12, frameon=False, ncol=2, loc="lower left")
     ax = chart(inference, .61, .29, .37, .21)
     for name, label, color in (("first", "First", COLORS[0]), ("majority_first", "Majority + first", COLORS[1]), ("plurality", "Plurality", COLORS[3])):
         plot_series(ax, "selection_rule_budget", name, label, color, marker="o", markersize=4)
-    ax.set(title="Dev100: selection rule", xlabel="Candidate budget (RL-256, T=0.4)", ylabel="Selected accuracy (%)", xticks=(1, 2, 4, 8), ylim=(74, 94))
+    ax.set(title="Selection rule\nAccuracy versus number of answers", xlabel="Candidate budget (RL-256, T=0.4)", ylabel="Selected accuracy (%)", xticks=(1, 2, 4, 8), ylim=(74, 94))
     ax.legend(fontsize=12, frameon=False, loc="upper left")
-    text(inference, 0, .22, "Selection curves reuse saved candidates; costs count output tokens only.", size=21)
+    text(inference, 0, .22, "Left: vote accuracy by temperature. Right: accuracy by selection rule.\nSelection curves reuse saved candidates; costs count output tokens only.", size=21)
 
     conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 3.4 / height])
     conclusion.set_axis_off()
     conclusion.add_patch(Rectangle((0, 0), 1, 1, transform=conclusion.transAxes,
                                     facecolor="#FAF7EE", edgecolor="#C5AC71"))
     text(conclusion, .012, .97, "TAKEAWAYS", size=24, weight="bold", color=gold)
-    text(conclusion, .012, .81, "Verified-answer RL improves accuracy, consistency and response efficiency.\nLonger training transfers unevenly; coverage grows less than reliability.\nVoting gains remain small relative to generated-token cost.", size=21)
-    text(conclusion, .012, .46, "FUTURE PLAN", size=24, weight="bold", color=gold)
-    text(conclusion, .012, .34, "Scale data and updates; compare additional RL objectives.\nStudy reward designs and matched training/inference compute budgets.\nAblate optimization, sampling and selection; audit reasoning errors.", size=21)
+    text(conclusion, .012, .81, "RL improves MATH-500 accuracy and sampled answer consistency.\nLevel 5: 29.9% base to 47.0% at update 512.\nLater updates improve GSM8K but reduce Dev300 accuracy.\nVoting yields small gains at substantially higher output-token cost.", size=21)
+    text(conclusion, .012, .40, "FUTURE PLAN", size=24, weight="bold", color=gold)
+    text(conclusion, .012, .29, "Scale data and updates; compare additional RL objectives.\nStudy rewards, matched compute and difficulty-aware sampling.\nAblate optimization and selection; audit reasoning errors.", size=21)
 
     case_path = project_root() / "docs/problem_case_studies/case_summaries.json"
     cases = json.loads(case_path.read_text())["cases"]
@@ -408,7 +410,7 @@ def build(source, destination):
             text(case_ax, 0, y, line, size=17)
     for ax in fig.axes:
         if ax.get_title():
-            ax.title.set_fontsize(24)
+            ax.title.set_fontsize(21)
         if ax.get_legend():
             for label in ax.get_legend().get_texts():
                 label.set_fontsize(14)
