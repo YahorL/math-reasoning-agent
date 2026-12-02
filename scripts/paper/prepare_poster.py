@@ -372,7 +372,7 @@ def derived(data):
             "dr_ext": dr_ext, "best_sft": best_sft, "acc": acc}
 
 
-def build_poster(data, destination, snapshot_date):
+def build_poster(data, destination, snapshot_date, mathematical=False):
     os.environ["MPLCONFIGDIR"] = str(cache_dir() / "matplotlib")
     import matplotlib
     matplotlib.use("Agg")
@@ -423,9 +423,15 @@ def build_poster(data, destination, snapshot_date):
 
     def heading(column, y, number, title, subtitle):
         x = columns[column]
-        text(x, y, number, size=30, color=gold, weight="bold")
-        text(x + 0.76, y, title, size=29, weight="bold")
-        rule(x, y - 0.55, col_width, color="#D5D5D5", thickness=1)
+        if mathematical:
+            figure.add_artist(Rectangle((x / width, (y - 0.57) / height), col_width / width, 0.65 / height,
+                                        transform=figure.transFigure, facecolor="#303334", edgecolor="none"))
+            text(x + 0.12, y, number, size=27, color="#D8BC72", weight="bold")
+            text(x + 0.85, y, title, size=27, color="white", weight="bold")
+        else:
+            text(x, y, number, size=30, color=gold, weight="bold")
+            text(x + 0.76, y, title, size=29, weight="bold")
+            rule(x, y - 0.55, col_width, color="#D5D5D5", thickness=1)
         text(x, y - 0.75, subtitle, size=20, color=muted, wrap=95)
         return y - 0.75 - 0.42 * (1 + len(textwrap.fill(subtitle, 95)) // 96)
 
@@ -455,7 +461,7 @@ def build_poster(data, destination, snapshot_date):
             cell.set_edgecolor("#D8D8D8")
             cell.set_linewidth(0.6)
             if row == 0:
-                cell.set_facecolor("#F0F0F0")
+                cell.set_facecolor("#EFECE4" if mathematical else "#F0F0F0")
                 cell.get_text().set_fontweight("bold")
             elif row in bold_rows:
                 cell.set_facecolor("#FBF6EA")
@@ -486,70 +492,104 @@ def build_poster(data, destination, snapshot_date):
                                     transform=figure.transFigure, facecolor="#F5F5F5", edgecolor="#D5D5D5", linewidth=1))
         text(x + 0.16, y - 0.12, label, size=18, color=gold, weight="bold")
         text(x + 0.16, y - 0.49, content, size=19)
-    text(1, y - 1.38, "IMPLEMENTATION / DATA", size=18, color=gold, weight="bold")
-    text(1, y - 1.78,
-         "Qwen2.5-Math-1.5B base  |  Full-parameter GRPO / Dr. GRPO\n"
-         "MATH train (Levels 3-5): 512 unique training problems; 300 held out for tuning\n"
-         "Tests: MATH-500, GSM8K-100, AIME 2025 + 2026 (30/year); greedy, cap 3000", size=19)
+    if mathematical:
+        text(1, y - 1.38, "MODEL / TRAINING", size=18, color=gold, weight="bold")
+        text(1, y - 1.78, "Qwen2.5-Math-1.5B base  |  Full-parameter updates", size=21)
+        text(1, y - 2.27, "MATH dev example: minimize $x^2-10x+24$  $\\rightarrow$  $x=5$", size=20)
+    else:
+        text(1, y - 1.38, "IMPLEMENTATION / DATA", size=18, color=gold, weight="bold")
+        text(1, y - 1.78,
+             "Qwen2.5-Math-1.5B base  |  Full-parameter GRPO / Dr. GRPO\n"
+             "MATH train (Levels 3-5): 512 unique training problems; 300 held out for tuning\n"
+             "Tests: MATH-500, GSM8K-100, AIME 2025 + 2026 (30/year); greedy, cap 3000", size=19)
     y -= 2.95
-    for i, label in enumerate(("Math problem", "4 sampled solutions", "Verified answer", "Policy update")):
+    flow = (("1. Sample\n4 solutions", "2. Grade\n[1, 0, 1, 0]", "3. Compare\nmean reward = 0.5", "4. Update\npolicy parameters")
+            if mathematical else ("Math problem", "4 sampled solutions", "Verified answer", "Policy update"))
+    for i, label in enumerate(flow):
         x = columns[0] + i * 3.7
         figure.add_artist(Rectangle((x / width, (y - 0.72) / height), 3.25 / width, 0.72 / height,
                                     transform=figure.transFigure, facecolor="white", edgecolor=ink, linewidth=1.2))
-        text(x + 1.625, y - 0.2, label, size=18, align="center")
+        text(x + 1.625, y - (0.06 if mathematical else 0.2), label, size=17 if mathematical else 18, align="center")
         if i < 3:
             text(x + 3.48, y - 0.18, "$\\rightarrow$", size=24, align="center")
     y -= 1.0
-    text(1, y, "$R=\\mathbf{1}[\\mathrm{final\\ answer\\ correct}]$ (exact / Math-Verify); no learned reward model", size=21)
-    y -= 0.55
-    y = table(0, y, ["Objective", "Advantage", "Loss aggregation", "Ratio clip"], [
-        ["GRPO", "(r - mean) / std of group", "Mean per response", "0.2 / 0.2"],
-        ["Dr. GRPO", "r - mean (no std)", "Fixed token denominator", "0.2 / 0.2"]], [0.17, 0.33, 0.32, 0.18])
+    if mathematical:
+        text(1, y, "$r_i=\\mathbf{1}[\\mathrm{answer}(o_i)=a]$,   $\\bar r=\\frac{1}{G}\\sum_i r_i$   (exact / Math-Verify)", size=21)
+        y -= 0.70
+        y = table(0, y, ["METHOD", "ADVANTAGE / TARGETS", "LOSS TO MINIMIZE"], [
+            ["GRPO", "$A_i=(r_i-\\bar r)/(\\sigma_r+\\epsilon)$", "$-\\frac{1}{G}\\sum_i\\frac{1}{L_i}\\sum_t u_{it}$"],
+            ["Dr. GRPO", "$A_i=r_i-\\bar r$", "$-\\frac{1}{G L_{max}}\\sum_{i,t}u_{it}$"],
+            ["RFT", "Keep responses with $r_i=1$", "$-\\frac{1}{N}\\sum_{i,t}\\log\\pi_\\theta(o_{it}|q,o_{i,<t})$"]],
+            [0.14, 0.36, 0.50], row_h=0.62, size=19)
+        y -= 0.18
+        text(1, y, "RL update: $u_{it}=\\min(\\rho_{it}A_i,\\mathrm{clip}(\\rho_{it},0.8,1.2)A_i)$", size=20)
+        y -= 0.43
+        text(1, y, "$\\rho_{it}=\\pi_\\theta/\\pi_{old}$; $L_i$: response length; $L_{max}=3000$; $N$: retained target tokens.\n"
+             "$q$: problem; $o$: solution; $a$: reference answer; $\\sigma_r$: reward SD; $G$: group size.", size=17)
+        y -= 0.72
+    else:
+        text(1, y, "$R=\\mathbf{1}[\\mathrm{final\\ answer\\ correct}]$ (exact / Math-Verify); no learned reward model", size=21)
+        y -= 0.55
+        y = table(0, y, ["Objective", "Advantage", "Loss aggregation", "Ratio clip"], [
+            ["GRPO", "(r - mean) / std of group", "Mean per response", "0.2 / 0.2"],
+            ["Dr. GRPO", "r - mean (no std)", "Fixed token denominator", "0.2 / 0.2"]], [0.17, 0.33, 0.32, 0.18])
     y -= 0.35
 
-    y = heading(0, y, "02", "Result: RL improves external accuracy", "Same prompt, grader and cap; settings are labeled. Development guides tuning; external benchmarks were inspected, not untouched confirmation.")
+    if mathematical:
+        y = heading(0, y, "02", "Experiment design & datasets", "Dev300: held-out MATH train; Dev100: 100 of those 300 problems.")
+        y = table(0, y, ["SPLIT", "DATASET", "PROBLEMS"], [
+            ["Training", "MATH train, levels 3-5", "512"],
+            ["Tuning", "Disjoint MATH train, levels 3-5 (Dev300)", "300"],
+            ["Evaluation", "MATH-500 / GSM8K-100 / AIME 25+26", "500 / 100 / 60"]],
+            [0.19, 0.62, 0.19], row_h=0.30, size=18)
+        y -= 0.15
+        y = table(0, y, ["METHOD", "TRAINING SIGNAL", "SETUP"], [
+            ["GRPO / Dr.", "Relative rewards from sampled answers", "$G=4$, $T=1$, 1-4 passes"],
+            ["RFT (SFT)", "Imitate correct model-generated answers", "967 targets / 377 problems; 3 passes"]],
+            [0.18, 0.43, 0.39], row_h=0.30, size=17)
+        text(1, y - 0.10, "Same 512 source problems; RFT retains a subset. Training compute is not matched.", size=17, color=muted)
+        y -= 0.55
+    y = heading(0, y, "03" if mathematical else "02", "Result: RL improves external accuracy", "Same prompt, grader and cap; settings are labeled. Development guides tuning; external benchmarks were inspected, not untouched confirmation.")
     m = d["methods"]
     best = d["best_sft"]
     best_label = "RFT, model-generated targets (full)"
     rows = [["No RL (base)", m["No RL"][1], m["No RL"][2], m["No RL"][3], pct(acc(aime.get("base_no_rl"), "greedy"))],
-            ["SFT, human solutions (original)", m["SFT"][1], pct(acc(sft.get("gt_full_original"), "math500")), pct(acc(sft.get("gt_full_original"), "gsm8k100")), pct(acc(sft.get("gt_full_original"), "aime"))],
             [best_label, *(pct(acc(sft.get(best), k)) if best else QUEUED for k in ("dev300", "math500", "gsm8k100", "aime"))],
             ["GRPO, LR 1e-6, 128 updates", m["GRPO"][1], m["GRPO"][2], m["GRPO"][3], "---"],
             ["Dr. GRPO, LR 1e-6, 128 updates", m["Dr. GRPO"][1], m["Dr. GRPO"][2], m["Dr. GRPO"][3], "---"],
             ["GRPO, LR 3e-6, 128 updates", pct(d["dev"]["step128"]), pct(latest[("math500", "step128")]["accuracy"]), pct(latest[("gsm8k100", "step128")]["accuracy"]), pct(acc(aime.get("step128"), "greedy"))],
             ["Dr. GRPO, LR 3e-6, 128 updates", pct(d["dr_rates"].get(3e-6)), pct(acc(d["dr_ext"], "math500")), pct(acc(d["dr_ext"], "gsm8k100")), pct(acc(d["dr_ext"], "aime"))],
             ["GRPO, LR 3e-6, 512 updates", pct(d["dev"]["step512"]), pct(latest[("math500", "step512")]["accuracy"]), pct(latest[("gsm8k100", "step512")]["accuracy"]), pct(acc(aime.get("step512"), "greedy"))]]
+    if mathematical:
+        rows = rows[:-1]
     for row in rows:
         if row[-1] == "---":
             row[-1] = "NR"
     main_headers = ["Model (accuracy %)", "Dev300", "MATH-500", "GSM8K-100", "AIME 25+26"]
     data["tables"]["main_results"] = (main_headers, rows)
-    y = table(0, y, main_headers, rows, [0.40, 0.14, 0.15, 0.16, 0.15], row_h=0.40, size=18, bold_rows=(6, 8))
+    y = table(0, y, main_headers, rows, [0.40, 0.14, 0.15, 0.16, 0.15], row_h=0.40, size=18, bold_rows=(5,) if mathematical else (5, 7))
     note = "Only complete cohorts receive scores; dashes mean unavailable."
     if intervals:
         a = intervals["accuracy"]
         rl_shift = max(abs(v["lenient"] - v["strict"]) for k, v in a.items() if "grpo" in k)
-        note = (f"GRPO-512 gain (pp): MATH-500 {delta('math500', 'base', 'grpo_3e-6_512')}; "
-                f"GSM8K {delta('gsm8k100', 'base', 'grpo_3e-6_512')}.\n"
+        reference = "grpo_3e-6_128" if mathematical else "grpo_3e-6_512"
+        note = (f"GRPO-{128 if mathematical else 512} gain (pp): MATH-500 {delta('math500', 'base', reference)}; "
+                f"GSM8K {delta('gsm8k100', 'base', reference)}.\n"
                 "95% paired bootstrap CIs over problems, not training seeds. NR = not run.\n"
                 f"Strict-box re-grading shifts RL scores <= {100 * rl_shift:.1f} pp. AIME: 30/year, 60 pooled.")
+        if mathematical:
+            note = note.split("\n")[0] + "\n95% paired CIs over problems, not seeds. NR = not run; AIME = 60 pooled problems."
     text(1, y - 0.12, note, size=17, color=muted)
-    y -= 0.85 + (0.66 if intervals else 0)
+    y -= 1.10 if mathematical and intervals else 0.85 + (0.66 if intervals else 0)
 
-    y = heading(0, y, "03", "Supervision source matters", "Human-target SFT is a control. RFT uses the base model's own correct, terminated samples; neither method verifies every proof step.")
-    old, corrected = data["sft_stopping_before"], data["sft_stopping_after"]
-    text(1, y, "Human SFT: 512 reference solutions; RFT: 967 verified responses from 377 problems.\n"
-         "Both: cross-entropy, same chat prefix, LR 5e-6; 3 passes (SFT 96 / RFT 183 updates).\n"
-         "Possible benefit: model-native targets; target count and problem coverage also differ.\n"
-         f"Original SFT stop fix: cap hits {old['truncated']} to {corrected['truncated']}/300; correct only {round(300*old['accuracy'])} to {round(300*corrected['accuracy'])}.", size=19)
-    y -= 1.55
-    sft_rows = supervision_rows(sft)
-    data["tables"]["supervision_complete"] = (["Targets", "Dev300", "MATH-500", "GSM8K", "AIME", "Dev tokens"], sft_rows)
-    y = table(0, y, ["Training targets", "Dev300", "MATH-500", "GSM8K", "AIME all", "Dev tokens"], sft_rows, [0.32, 0.14, 0.15, 0.13, 0.12, 0.14])
-    text(1, y - 0.12, f"Dev cap hits: matched SFT {sft['gt_full']['dev300']['truncated']}/300; RFT {sft['rft_full']['dev300']['truncated']}/300. Not compute-matched to RL.\nCase review: RFT can return the correct 52 packages while giving an invalid digit count.\nCorrect final-answer reward is not proof verification.", size=18, color=muted)
-    y -= 1.35
+    if not mathematical:
+        y = heading(0, y, "03", "RFT control", "An imitation-based comparison using correct model-generated answers.")
+        text(1, y, "Generate solutions  $\\rightarrow$  select correct answers  $\\rightarrow$  train on selected responses.\n"
+             "967 responses from 377 problems; 3 training passes. Not compute-matched to RL.\n"
+             "The answer checker grades final answers, not the validity of every proof step.", size=19)
+        y -= 1.65
 
-    y = heading(0, y, "04", "Which training changes help?", "One factor at a time around the stated anchor. Single-run differences are not estimates of training-seed uncertainty.")
+    y = heading(0, y, "04", "Training ablations", "One factor at a time; each comparison uses its stated anchor.")
     rewards = data["tables"]["rewards"][1]
     explore = data["tables"]["exploration"][1]
     left = [["Correctness only (anchor)", rewards[0][1]], ["+ format bonus", rewards[1][1]], ["+ length penalty", rewards[2][1]],
@@ -558,14 +598,30 @@ def build_poster(data, destination, snapshot_date):
     names = {"Control": "No KL, clip 0.2 (anchor)", "$\\beta=0.001$": "KL $\\beta$ = 0.001", "$\\beta=0.01$": "KL $\\beta$ = 0.01",
              "Clip $0.1/0.1$": "Clip 0.1", "Clip $0.3/0.3$": "Clip 0.3"}
     right = [[names.get(r[0], r[0]), r[1]] for r in reg]
+    if mathematical:
+        text(1, y, "$T$: sampling temperature (higher = more random); $G$: solutions per problem.\n"
+             "KL $\\beta$: weight of the base-policy penalty; clip $\\epsilon$: ratio bounds $[1-\\epsilon,1+\\epsilon]$.", size=18)
+        y -= 0.82
     bottom_left = table(0, y, ["LR 3e-6 setting", "Dev300"], left, [0.74, 0.26], w=6.95, size=17, row_h=0.35, bold_rows=(1,))
     table(0, y, ["LR 1e-6 setting", "Dev300"], right, [0.74, 0.26], x_offset=7.45, w=6.95, size=17, row_h=0.35, bold_rows=(1,))
     text(1, bottom_left - 0.12, "No tested shaping or exploration variant beats its correctness-only anchor.\nGroup-size arms match 512 problems, not optimizer updates or generated-token cost.", size=18)
-    text(1, bottom_left - 1.0, "Reading solutions, not just scores", size=22, weight="bold")
-    text(1, bottom_left - 1.48,
-         "Genuine algebra fix: base returns 1; GRPO uses a common base and gets $3-2\\sqrt{2}$.\n"
-         "Longer training finds a quadratic factor, but changes correct $9/34$ to incorrect $1/4$.\n"
-         "Selected cases illustrate gains and regressions; they do not estimate error frequency.", size=18)
+    if mathematical:
+        rft_result = sft["rft_full"]["math500"]
+        grpo_result = latest[("math500", "step512")]
+        efficiency = [["Optimizer updates", "183", "512"],
+                      ["MATH-500 mean output tokens", *[f"{row['avg_generated_tokens']:.0f}" for row in (rft_result, grpo_result)]],
+                      ["Observed s/problem (uncontrolled)", *[f"{row['avg_runtime']:.1f}" for row in (rft_result, grpo_result)]],
+                      ["MATH-500 cap hits / 500", *[str(row["truncated"]) for row in (rft_result, grpo_result)]]]
+        data["tables"]["rft_grpo_efficiency"] = (["MATH-500", "RFT (SFT)", "GRPO-512"], efficiency)
+        text(1, bottom_left - 0.95, "METHOD COST  |  RFT vs. GRPO-512", size=20, color=gold, weight="bold")
+        table(0, bottom_left - 1.37, ["Measure", "RFT (SFT)", "GRPO-512"], efficiency,
+              [0.52, 0.24, 0.24], row_h=0.29, size=17)
+    else:
+        text(1, bottom_left - 1.0, "Reading solutions, not just scores", size=22, weight="bold")
+        text(1, bottom_left - 1.48,
+             "Genuine algebra fix: base returns 1; GRPO uses a common base and gets $3-2\\sqrt{2}$.\n"
+             "Longer training finds a quadratic factor, but changes correct $9/34$ to incorrect $1/4$.\n"
+             "Selected cases illustrate gains and regressions; they do not estimate error frequency.", size=18)
 
     # ---------------- Column 2 ----------------
     y = heading(1, top, "05", "Optimization: learning rate matters", "Compare GRPO and Dr. GRPO at matched learning rates before attributing gains to objective normalization.")
@@ -651,7 +707,7 @@ def build_poster(data, destination, snapshot_date):
     text(columns[1], 2.65, "Left: exact subset estimator from eight saved correctness labels, not new generations.\nRight: smoothed 100-token bins; dotted = median; hatched = cap-hit percentage (800 responses/policy).\nOracle pass@k is answer availability; Section 11 measures what voting actually selects.", size=18, color=muted)
 
     # ---------------- Column 3 ----------------
-    y = heading(2, top, "08", "Longer training: development vs transfer", "More passes over the same 512 problems raise training fit and GSM8K accuracy; greedy dev300 peaks at 128 and MATH-500 stays flat.")
+    y = heading(2, top, "08", "Longer training: development vs transfer", "Greedy accuracy across all datasets and checkpoints.")
     temps = {r[0]: r for r in data["tables"]["inference_temperature"][1] if r[1] == "1.0"}
     order = (("No RL", "base_no_rl"), ("128", "step128"), ("256", "step256"), ("512", "step512"))
     long_rows = [["Dev300 greedy", *[pct(d["dev"][k]) for _, k in order]],
@@ -662,13 +718,15 @@ def build_poster(data, destination, snapshot_date):
                  ["AIME 25+26 mean@8 (T = 1)", *[pct(aime[k]["sampled"]["mean_at_8"]) if k in aime and "sampled" in aime[k] else QUEUED for _, k in order]],
                  ["AIME 25+26 pass@8 (T = 1)", *[pct(aime[k]["sampled"]["pass_at_8"]) if k in aime and "sampled" in aime[k] else QUEUED for _, k in order]],
                  ["MATH-500 mean tokens", *[f"{latest[('math500', k)]['avg_generated_tokens']:.0f}" for _, k in order]]]
+    if mathematical:
+        long_rows = [row for row in long_rows if row[0] in
+                     ("Dev300 greedy", "MATH-500 greedy", "GSM8K-100 greedy", "AIME 25+26 greedy")]
     data["tables"]["checkpoint_transfer_aime"] = (["Metric (%)", "No RL", "128", "256", "512"], long_rows)
     y = table(2, y, ["Metric (%)", "No RL", "128", "256", "512"], long_rows, [0.40, 0.15, 0.15, 0.15, 0.15])
     caption = "128 to 512: MATH-500 fixes/breaks 36/28, GSM8K 13/2."
     if intervals:
         caption = (f"128 to 512, change [95% paired bootstrap CI]: dev300 {delta('dev300', 'grpo_3e-6_128', 'grpo_3e-6_512')},"
-                   f" GSM8K {delta('gsm8k100', 'grpo_3e-6_128', 'grpo_3e-6_512')},\nMATH-500 {delta('math500', 'grpo_3e-6_128', 'grpo_3e-6_512')} (within noise)."
-                   f" AIME mean@8, base to 512: {delta('aime_sampled', 'base', 'grpo_3e-6_512')}.")
+                   f" GSM8K {delta('gsm8k100', 'grpo_3e-6_128', 'grpo_3e-6_512')},\nMATH-500 {delta('math500', 'grpo_3e-6_128', 'grpo_3e-6_512')} (within noise).")
     text(columns[2], y - 0.12, caption, size=17, color=muted)
     y -= 0.85 + (0.33 if intervals else 0)
 
@@ -747,13 +805,22 @@ def build_poster(data, destination, snapshot_date):
          "Left: fixed-order majority + first fallback. Right: retrospective subset/order averages;\n"
          "same saved candidates, not new generations or external benchmark scores.", size=16, color=muted)
     y -= 3.65
-    takeaways = ["Verified-answer RL roughly doubles external accuracy with no learned reward model.",
-                 "Reliability, oracle coverage, transfer and inference cost are different outcomes.",
-                 "Next: more data/updates, additional objectives, reward studies and controlled ablations."]
+    takeaways = ["Verified-answer RL improves accuracy, sampled reliability and response efficiency.",
+                 "FUTURE EXPERIMENTS",
+                 "More training data / updates  |  Additional RL objectives",
+                 "Reward designs  |  Matched-budget training and inference ablations"] if mathematical else [
+                     "Verified-answer RL roughly doubles external accuracy with no learned reward model.",
+                     "Reliability, oracle coverage, transfer and inference cost are different outcomes.",
+                     "Next: more data/updates, additional objectives, reward studies and controlled ablations."]
     box_h = 0.42 * len(takeaways) + 0.35
     figure.add_artist(FancyBboxPatch(((columns[2]) / width, (y - box_h) / height), col_width / width, box_h / height, boxstyle="round,pad=0.004",
                                      transform=figure.transFigure, facecolor="#FBF6EA", edgecolor=gold, linewidth=1.5))
-    text(columns[2] + 0.25, y - 0.15, "\n".join("$\\bullet$ " + t for t in takeaways), size=18)
+    if mathematical:
+        text(columns[2] + 0.25, y - 0.12, takeaways[0], size=18)
+        text(columns[2] + 0.25, y - 0.62, takeaways[1], size=18, color=gold, weight="bold")
+        text(columns[2] + 0.25, y - 1.06, "\n".join(takeaways[2:]), size=18)
+    else:
+        text(columns[2] + 0.25, y - 0.15, "\n".join("$\\bullet$ " + t for t in takeaways), size=18)
 
     rule(1, 1.48, width - 2, color="#555555", thickness=1.2)
     text(1, 1.24, "Scope: single training seed, one fixed reference run per condition, no cross-run averages. MATH-500/GSM8K-100 were inspected in earlier work; AIME is evaluation-only. Correct final answers do not certify proofs.", size=17)
@@ -813,8 +880,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot_date", type=date.fromisoformat)
     parser.add_argument("--prepare_recovered", action="store_true")
+    parser.add_argument("--mathematical", action="store_true", help="Write to the alternate folder; the math-focused layout is now the default")
     args = parser.parse_args()
-    destination = project_root() / "docs/poster"
+    destination = project_root() / ("docs/poster_mathematical" if args.mathematical else "docs/poster")
     if args.prepare_recovered:
         prepare_recovered(destination / "recovered_selection.json")
         return
@@ -823,11 +891,11 @@ def main():
     study = output_dir("rl_1p5b_study")
     campaign = project_root() / "results/checkpoint_ablations_20261113"
     data, sources = load_evidence(study, campaign)
-    logo_path = destination / "assets/PU-H-Full-RGB.png"
+    logo_path = project_root() / "docs/poster/assets/PU-H-Full-RGB.png"
     sources[str(logo_path)] = {"path": str(logo_path), "sha256": digest(logo_path),
                               "source_url": "https://www.purdue.edu/brand-studio/wp-content/uploads/2026/07/purdue-university-logo.zip",
                               "archive_member": "Signature Logo/RGB/PNGs/PU-H-Full-RGB.png"}
-    metadata = build_poster(data, destination, args.snapshot_date.isoformat())
+    metadata = build_poster(data, destination, args.snapshot_date.isoformat(), mathematical=True)
     (destination / "evidence.json").write_text(json.dumps({"generated_at_utc": datetime.now(timezone.utc).isoformat(),
         **metadata, "snapshot_date": args.snapshot_date.isoformat(), "snapshot_timezone": "America/Indianapolis", "sources": sources, "tables": data["tables"], "transition_matrix": data["transition"],
         "followup_complete_conditions": len(data["followup"]["completed"]) + 1, "followup_excluded_conditions": [],
