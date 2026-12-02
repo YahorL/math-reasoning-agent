@@ -1,0 +1,5 @@
+Benchmark,Policy,Greedy %,Vote %,Gain (pp),Token ratio
+MATH-500,No RL,34.8,36.6,+1.8,6.84x
+GSM8K-100,No RL,38.0,38.0,+0.0,5.80x
+GSM8K-100,GRPO 512,85.0,86.0,+1.0,8.43x
+MATH-500,GRPO 512,70.4,71.2,+0.8,7.89x

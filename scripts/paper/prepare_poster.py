@@ -880,9 +880,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot_date", type=date.fromisoformat)
     parser.add_argument("--prepare_recovered", action="store_true")
-    parser.add_argument("--mathematical", action="store_true", help="Write to the alternate folder; the math-focused layout is now the default")
+    parser.add_argument("--mathematical", action="store_true", help="Render the legacy mathematical variant into the ignored local archive")
     args = parser.parse_args()
-    destination = project_root() / ("docs/poster_mathematical" if args.mathematical else "docs/poster")
+    destination = project_root() / "local/poster_archive" / ("mathematical" if args.mathematical else "legacy")
     if args.prepare_recovered:
         prepare_recovered(destination / "recovered_selection.json")
         return
