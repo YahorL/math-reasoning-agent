@@ -291,10 +291,8 @@ def build(source, destination):
           ["Benchmark", "Base", "SFT", "RFT", "GRPO\n1e-6", "Dr. GRPO\n1e-6", "GRPO\n3e-6", "Dr. GRPO\n3e-6"],
           transposed, [.18, .10, .10, .10, .13, .13, .13, .13], size=20)
     checkpoint_header, checkpoint_rows = tables["checkpoint_transfer_aime"]
-    checkpoint_deltas = ("-6.0 [-10.7, -1.7]", "+1.6 [-1.4, 4.8]", "+11 [4, 18]", "")
-    checkpoint_rows = [[f"{row[0]} ({delta})" if delta else row[0], *row[1:]]
-                       for row, delta in zip(checkpoint_rows, checkpoint_deltas, strict=True)]
-    table(transfer, 0, transfer_y(.48), 1, transfer_h(.15), ["Metric / 128 to 512 gain [95% CI]", *checkpoint_header[1:]],
+    checkpoint_rows = [[row[0].removesuffix(" greedy"), *row[1:]] for row in checkpoint_rows]
+    table(transfer, 0, transfer_y(.48), 1, transfer_h(.15), ["Benchmark (%)", *checkpoint_header[1:]],
           checkpoint_rows, [.40, .15, .15, .15, .15], size=20)
     text(transfer, 0, transfer_y(.465), "MATH-500 accuracy by dataset difficulty (%)", size=21, weight="bold")
     difficulty_rows = [[str(r["level"]), str(r["n"]), *[f"{100 * count / r['n']:.1f}" for count in r["correct"]]]

@@ -18,7 +18,7 @@ A0 landscape, 1189 x 841 mm; print at actual size. The unchanged Purdue logo in 
 4. Training controls and dynamics: reward, sampling, KL and clipping tables and training plots.
 5. Generalization: SFT/RFT/RL comparison, checkpoint and MATH-500 difficulty tables, category heatmap, output-length comparison, and WikiText/BoolQ/ARC retention table. Difficulty counts and source locations are frozen in `source_data/math500_difficulty.json`.
 6. Reliability: oracle pass@k, length distributions, sampled diagnostics and problem migration.
-7. Inference: voting accuracy and token-ratio table, temperature/selection controls, takeaways and future plan. Paired confidence intervals appear with the benchmark tables in Section 5.
+7. Inference: voting accuracy and token-ratio table, temperature/selection controls, takeaways and future plan. Paired confidence intervals for the base-to-GRPO-512 gains appear in the Section 5 subtitle.
 
 The selection-rule plot uses RL-512 at inference temperature 0.7 and retrospective subset/order averages on Dev100, sourced from `results/checkpoint_followup_20261115/offline/candidate_budgets.csv`. The benchmark table and temperature plot use fixed-order plurality with earliest-answer tie breaking, computed retrospectively from saved responses. `scripts/paper/prepare_benchmark_budgets.py` checks the original eight-answer majority result and exports `source_data/benchmark_budgets.json` and `source_data/temperature_plurality.csv`. The choice to present plurality followed inspection of benchmark results.
 
