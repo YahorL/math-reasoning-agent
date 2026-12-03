@@ -276,7 +276,8 @@ def build(source, destination):
 
     transfer = section(1, 2.2, 15.25, "05", "Generalization & method comparison",
                        "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.\n"
-                       "Base to GRPO-512: MATH +35.6 [30.6, 40.6]; GSM8K +47 [36, 58] pp (paired 95% CI).")
+                       "Base to GRPO-512 (paired 95% CI, pp): Dev +24.0 [17.7, 30.3]; MATH +35.6 [30.6, 40.6].\n"
+                       "GSM8K +47 [36, 58]; AIME +3.3 [0.0, 8.3].")
     def transfer_y(y):
         return (y * 13.65 + 1.6) / 15.25
 
