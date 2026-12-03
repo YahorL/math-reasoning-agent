@@ -55,7 +55,7 @@ The difficulty table breaks MATH-500 down by its original level labels for base,
 - **Category heatmap:** rows are MATH-500 subjects, columns are the base model or GRPO checkpoints, and cells give accuracy in percent. Category sample sizes vary.
 - **SFT/RFT versus RL-512 table:** mean output tokens and cap-hit counts on MATH-500 complement the accuracy table. SFT and RFT generate longer outputs and reach the cap more often. A cap hit means generation reached the maximum token limit; it does not establish that the mathematics was wrong.
 
-The polynomial example illustrates a fix: RL-512 uses degree reduction and obtains 4; RFT outputs 8. In the probability example, RL-128 and RFT give 9/34, while RL-512 states 1/4 and has an answer-extraction issue. These selected cases illustrate possible behavior, not its frequency.
+The polynomial example asks for $p(1)$ when the monic quadratic $p$ divides both displayed quartics, $F$ and $H$. The base output repeatedly searches for common roots and does not reach a numerical answer. GRPO at 128 updates and RFT both propose $p=x^2+2x+5$ and answer 8, but that factor has the wrong sign. At 512 updates, GRPO subtracts $H$ from $3F$, eliminating the fourth-degree term: $3F-H=14(x^2-2x+5)$. It identifies $p=x^2-2x+5$ and returns 4. The saved outputs use greedy decoding; this single selected example illustrates a change in strategy, not how often it happens. Direct substitution or factorization is still needed to verify a proposed factor.
 
 ## 6. Reliability and Coverage
 

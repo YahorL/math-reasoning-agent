@@ -248,23 +248,23 @@ def build(source, destination):
     text(matched, 0, .06, "Curves compare training correctness and answer length at LR 3e-6.", size=21)
 
     # Middle column: controlled interventions, then transfer and supervision controls.
-    controls = section(1, 17.6, 11.7, "04", "Training controls & learning dynamics",
+    controls = section(1, 18.1, 11.2, "04", "Training controls & learning dynamics",
                        "One-factor training controls and GRPO learning dynamics.")
     text(controls, 0, .86, "Training T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
     left = [[r[0], r[1]] for r in tables["rewards"][1]] + [[r[0], r[1]] for r in tables["exploration"][1][1:]]
     right = [[r[0], r[1]] for r in tables["regularization"][1]]
-    table(controls, 0, .60, .53, .18, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
-    table(controls, .56, .64, .44, .14, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
+    table(controls, 0, .592, .53, .188, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
+    table(controls, .56, .634, .44, .146, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
     for x, y, h, panel, title, ylabel in (
-        (.08, .30, .20, "extended_reward", "Training reward", "Correct fraction"),
-        (.08, .045, .13, "extended_entropy", "Token entropy", "Entropy"),
-        (.64, .045, .13, "extended_completions/mean_length", "Response length", "Generated tokens"),
+        (.08, .34, .20, "extended_reward", "Training reward", "Correct fraction"),
+        (.08, .125, .13, "extended_entropy", "Token entropy", "Entropy"),
+        (.64, .125, .13, "extended_completions/mean_length", "Response length", "Generated tokens"),
     ):
         ax = chart(controls, x, y, .35, h)
         plot_series(ax, panel, "trailing_mean", "GRPO", COLORS[1])
         ax.set(title=title, xlabel="Optimizer update", ylabel=ylabel)
 
-    ax = chart(controls, .64, .30, .35, .20)
+    ax = chart(controls, .64, .34, .35, .20)
     xs = [b["end_step"] for b in batches]
     ys = [100 * b["mixed_fraction"] for b in batches]
     smoothed = [sum(ys[max(0, i - 3):i + 1]) / min(i + 1, 4) for i in range(len(ys))]
@@ -274,14 +274,14 @@ def build(source, destination):
     ax.set(title="Mixed-reward groups", xlabel="Optimizer update", ylabel="Mixed groups (%)", ylim=(0, 100), xlim=(0, 512))
     ax.legend(frameon=False, loc="upper right")
 
-    transfer = section(1, 1.55, 15.4, "05", "Generalization & method comparison",
+    transfer = section(1, 2.2, 15.25, "05", "Generalization & method comparison",
                        "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.\n"
                        "Base to GRPO-512: MATH +35.6 [30.6, 40.6]; GSM8K +47 [36, 58] pp (paired 95% CI).")
     def transfer_y(y):
-        return (y * 13.8 + 1.6) / 15.4
+        return (y * 13.65 + 1.6) / 15.25
 
     def transfer_h(h):
-        return h * 13.8 / 15.4
+        return h * 13.65 / 15.25
 
     headers, rows = tables["main_results"]
     sft = {"Dev300": "43.7", "MATH-500": "46.2", "GSM8K-100": "70.0", "AIME 25+26": "0.0"}
@@ -441,22 +441,15 @@ def build(source, destination):
     table(comparison_ax, 0, .04, 1, .72,
           ["Method", "Acc.", "C: mean / med.", "C: <300 / <500", "W: mean / med.", "W: >=1500/>=2500/cap"],
           length_rows, [.14, .11, .17, .18, .17, .23], size=17)
-    case_ax = fig.add_axes([(1 + 15.15) / width, .15 / height, 7.10 / width, 1.3 / height])
+    case_ax = fig.add_axes([(1 + 15.15) / width, .15 / height, 14.5 / width, 1.95 / height])
     case_ax.set_axis_off()
-    text(case_ax, 0, .98, "FIX: common quadratic factor", size=19, weight="bold", color=gold)
-    for y, line in zip((.73, .48, .23), (
-            r"$F=x^4+6x^2+25$; $H=3x^4+4x^2+28x+5$; find $p(1)$.",
-            r"128 / RFT: $p(1)=8$; 512: $3F-H=14p$.",
-            "512: 4; RFT: 8 (wrong)."), strict=True):
+    text(case_ax, 0, .98, "EXAMPLE: how the answer changes (held-out MATH)", size=19, weight="bold", color=gold)
+    for y, line in zip((.79, .60, .41, .22), (
+            r"Find $p(1)$ for a monic quadratic $p$ dividing $F=x^4+6x^2+25$ and $H=3x^4+4x^2+28x+5$.",
+            "Base: searches for common roots but does not reach a numerical answer.",
+            r"GRPO-128 / RFT: choose $p=x^2+2x+5\Rightarrow8$; the factor has the wrong sign.",
+            r"GRPO-512: $3F-H=14(x^2-2x+5)$; hence $p(1)=4$ (correct)."), strict=True):
         text(case_ax, 0, y, line, size=17)
-    regression_ax = fig.add_axes([(1 + 15.15 + 7.35) / width, .15 / height, 7.15 / width, 1.3 / height])
-    regression_ax.set_axis_off()
-    text(regression_ax, 0, .98, "REGRESSION: one of each utensil", size=19, weight="bold", color=gold)
-    for y, line in zip((.73, .48, .23), (
-            r"6 each of fork, spoon, knife; draw 3: $6^3/\binom{18}{3}=9/34$.",
-            r"128 / RFT: $9/34$ (correct); 512: $1/4$ (wrong).",
-            "Same setup, wrong answer; paraphrased."), strict=True):
-        text(regression_ax, 0, y, line, size=17)
     for ax in fig.axes:
         if ax.get_title():
             ax.title.set_fontsize(21)
