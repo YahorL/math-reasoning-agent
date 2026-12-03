@@ -236,16 +236,8 @@ def build(source, destination):
     matched_rates = json.loads((source / "matched_learning_rates.json").read_text())
     table(matched, 0, .66, 1, .14, ["Dev300 (%)", *matched_rates["rates"]],
           matched_rates["rows"], [.25, .15, .15, .15, .15, .15], size=22)
-    length_outcomes = json.loads((source / "length_outcomes.json").read_text())
-    if length_outcomes["threshold_tokens"] != 1000 or length_outcomes["updates"] != [113, 128]:
-        raise ValueError("Unexpected response-length diagnostic window")
-    length_rows = []
-    for name, label in (("grpo", "GRPO"), ("dr_grpo", "Dr. GRPO")):
-        run = length_outcomes["runs"][name]
-        if run["n"] != 256 or sum(run["counts"].values()) != run["n"]:
-            raise ValueError("Incomplete response-length diagnostic")
-        length_rows.append([label, *[f"{run['counts'][key]} ({100 * run['counts'][key] / run['n']:.1f}%)"
-                                      for key in ("short_correct", "short_wrong", "long_correct", "long_wrong")]])
+    length_outcomes = json.loads((source / "tri_length_summary.json").read_text())
+    length_rows = length_outcomes["rows"]
     for x, panel, title, ylabel in ((.08, "method_reward", "Training reward\nFraction correct during training", "Correctness reward"),
                                     (.64, "method_completions/mean_length", "Response length\nTokens per training answer", "Generated tokens")):
         ax = chart(matched, x, .16, .35, .34)
@@ -418,10 +410,10 @@ def build(source, destination):
         case["rft_observation"] = rft_records[case["source_index"]]
     comparison_ax = fig.add_axes([1 / width, .15 / height, 14.5 / width, 1.3 / height])
     comparison_ax.set_axis_off()
-    text(comparison_ax, 0, .98, "GRPO vs Dr. GRPO | LR 3e-6 | updates 113-128 | long: >=1,000 tokens", size=19, weight="bold", color=gold)
-    table(comparison_ax, 0, .12, 1, .63,
-          ["n=256 each", "Short correct", "Short wrong", "Long correct", "Long wrong"],
-          length_rows, [.22, .195, .195, .195, .195], size=19)
+    text(comparison_ax, 0, .98, "LR 3e-6 | last quarter | C: correct, W: wrong | cap >=2,995 tokens", size=19, weight="bold", color=gold)
+    table(comparison_ax, 0, .04, 1, .72,
+          ["Method", "Acc.", "C: mean / med.", "C: <300 / <500", "W: mean / med.", "W: >=1500/>=2500/cap"],
+          length_rows, [.14, .11, .17, .18, .17, .23], size=17)
     case_ax = fig.add_axes([(1 + 15.15) / width, .15 / height, 7.10 / width, 1.3 / height])
     case_ax.set_axis_off()
     text(case_ax, 0, .98, "FIX: common quadratic factor", size=19, weight="bold", color=gold)

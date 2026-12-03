@@ -14,7 +14,7 @@ A0 landscape, 1189 x 841 mm; print at actual size. The unchanged Purdue logo in 
 
 1. Motivation and setup: accuracy, reliability, transfer and cost; model and dataset splits.
 2. Methods: block-connected pseudocode for GRPO and Dr. GRPO, plus SFT with human reference solutions and RFT with filtered model-generated targets.
-3. Matched optimization: development accuracy across five learning rates, response-length outcomes for the matched 3e-6 runs, and training reward/length curves. The rate and outcome tables are frozen in `source_data/matched_learning_rates.json` and `source_data/length_outcomes.json`.
+3. Matched optimization: development accuracy across five learning rates, Tri Vo's last-quarter response-length summary for the 3e-6 runs, and training reward/length curves. The rate table and transcribed collaborator summary are in `source_data/matched_learning_rates.json` and `source_data/tri_length_summary.json`; the latter's denominators and aggregation require collaborator confirmation.
 4. Training controls and dynamics: reward, sampling, KL and clipping tables and training plots.
 5. Generalization: SFT/RFT/RL comparison, checkpoint and MATH-500 difficulty tables, category heatmap, output-length comparison, and WikiText/BoolQ/ARC retention table. Difficulty counts and source locations are frozen in `source_data/math500_difficulty.json`.
 6. Reliability: oracle pass@k, length distributions, sampled diagnostics and problem migration.
