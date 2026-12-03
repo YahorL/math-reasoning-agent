@@ -144,7 +144,7 @@ def build(source, destination):
         cells = ax.table(cellText=rows, colLabels=header, colWidths=widths,
                          cellLoc="center", bbox=(0, 0, 1, 1))
         cells.auto_set_font_size(False)
-        cells.set_fontsize(21)
+        cells.set_fontsize(size if size < 20 else 21)
         for (r, _), cell in cells.get_celld().items():
             cell.set_edgecolor("#D7D7D7")
             cell.set_linewidth(.6)
@@ -181,27 +181,27 @@ def build(source, destination):
     # Left column: experimental inputs and an explicit worked policy update.
     setup = section(0, 20.3, 9.0, "01", "Motivation & experimental setup",
                     "Can answer-only rewards improve a small mathematical policy?")
-    text(setup, 0, .86, "Final answers provide cheap correctness rewards, but long solutions can still be wrong.\nWe test whether RL improves accuracy, reliability and cost beyond answer imitation.", size=21)
-    box(setup, 0, .63, .485, .14, "GOAL\nReliable math answers at lower cost.", size=21)
-    box(setup, .51, .63, .49, .14, "HYPOTHESIS\nRelative rewards improve consistency;\ncoverage and transfer may differ.", size=21)
+    text(setup, 0, .86, "Final answers provide cheap correctness rewards; correct answers do not certify proofs.\nWe test answer accuracy, reliability and cost against supervised imitation.", size=21)
+    box(setup, 0, .63, .485, .14, "GOAL\nImprove math answer accuracy\nand reasoning reliability.", size=21)
+    box(setup, .51, .63, .49, .14, "HYPOTHESIS\nRL may sharpen known solutions\nmore than expand problem coverage.", size=21)
     text(setup, 0, .605, "Qwen2.5-Math-1.5B base [1]  |  Full-parameter updates", size=24, weight="bold")
     box(setup, .22, .48, .56, .08, "MATH train [2]: Levels 3-5", size=24)
     arrow(setup, (.37, .48), (.24, .425))
     arrow(setup, (.64, .48), (.75, .425))
     box(setup, 0, .30, .47, .125, "TRAIN: 512 problems\nPolicy updates; 1-4 data passes", color="#EAF3F8", size=21)
     box(setup, .53, .30, .47, .125, "DEVELOPMENT: 300 disjoint\nDev300; Dev100 is a fixed subset", color="#EDF6F1", size=21)
-    text(setup, 0, .28, "EXTERNAL TESTS  |  Never used for parameter updates", size=21, weight="bold")
+    text(setup, 0, .28, "EXTERNAL TESTS  |  Inspected during this project", size=21, weight="bold")
     table(setup, 0, .14, 1, .095, ["MATH-500", "GSM8K-100 [3]", "AIME 2025+2026"], [["500 problems", "100 problems", "60 pooled problems"]], size=21)
     box(setup, 0, .015, 1, .105, "Example (held-out MATH): minimize $x^2-10x+24$\nCompleting the square: $(x-5)^2-1$; minimizer $x=5$.", size=21, color="#FAF7EE")
 
     method = section(0, 8.9, 10.9, "02", "Methods: from rewards to updates",
                      "Block pseudocode: online reward updates versus offline answer imitation.")
     text(method, 0, .875, "ONLINE RL: repeat with current policy", size=21, weight="bold", color=COLORS[1])
-    text(method, .70, .875, "RFT: generate once", size=21, weight="bold", color=gold)
+    text(method, .70, .875, "SUPERVISED", size=21, weight="bold", color=gold)
     box(method, 0, .72, .64, .12,
         "Sample 4 / problem; r = 1 if answer matches, else 0.\nCompute group mean and reward SD.\n[1, 0, 1, 0] -> mean 0.5 -> centered [+0.5, -0.5, +0.5, -0.5].",
         size=21, color="#EAF3F8")
-    box(method, .70, .72, .30, .12, "Sample 8 / problem\nGrade: r = 0 or 1\nFreeze target pool", size=21, color="#FAF7EE")
+    box(method, .70, .72, .30, .12, "SFT: human MATH solutions\nRFT: sample 8 / problem,\nkeep correct responses", size=21, color="#FAF7EE")
     arrow(method, (.15, .72), (.15, .66), scale=14)
     arrow(method, (.49, .72), (.49, .66), scale=14)
     box(method, 0, .53, .30, .13, "GRPO [4]", size=21, weight="bold", color="#EAF3F8")
@@ -211,13 +211,13 @@ def build(source, destination):
     text(method, .352, .61, r"$A_i\leftarrow r_i-\bar r$", size=24)
     text(method, .352, .56, "No reward-SD division", size=18, color=muted)
     arrow(method, (.85, .72), (.85, .66), scale=14)
-    box(method, .70, .53, .30, .13, "Keep only correct responses\nTerminated + deduplicated\nAt most 4 / training problem", size=21, color="#FAF7EE")
+    box(method, .70, .53, .30, .13, "SFT: 512 human targets\nRFT: 967 answers\nfrom 377/512 problems", size=21, color="#FAF7EE")
     for x in (.15, .49, .85):
         arrow(method, (x, .53), (x, .48), scale=14)
     box(method, 0, .33, .64, .15, "COMPUTE CLIPPED TOKEN OBJECTIVE", size=21, weight="bold", color="#F2F4F5")
     text(method, .012, .427, r"$\rho_{it}\leftarrow\pi_\theta(o_{it}|q,o_{i,<t})/\pi_{\rm old}(o_{it}|q,o_{i,<t})$", size=24)
     text(method, .012, .375, r"$u_{it}\leftarrow\min[\rho_{it}A_i,\;\operatorname{clip}(\rho_{it},0.8,1.2)A_i]$", size=24)
-    box(method, .70, .33, .30, .15, "Teacher-force targets\nAssistant-token CE\n967 targets / 377 problems\n3 passes", size=21, color="#FAF7EE")
+    box(method, .70, .33, .30, .15, "Teacher-force targets\nToken CE; 3 passes\nFull-parameter updates", size=21, color="#FAF7EE")
     for x in (.15, .49, .85):
         arrow(method, (x, .33), (x, .31), scale=11)
     box(method, 0, .17, .30, .14, "MEAN PER RESPONSE", size=21, weight="bold", color="#EAF3F8")
@@ -228,14 +228,24 @@ def build(source, destination):
     text(method, .712, .255, r"$\mathcal{L}\leftarrow-\frac{1}{N}\sum_{i,t}\log\pi_\theta(o_{it}|\cdot)$", size=21)
     for x in (.15, .49, .85):
         arrow(method, (x, .17), (x, .135), scale=14)
-    box(method, 0, .075, 1, .06, r"UPDATE ALL PARAMETERS: $\theta\leftarrow\theta-\eta\nabla_\theta\mathcal{L}$   |   RL: fresh rollouts; RFT: reuse targets", size=21)
-    text(method, 0, .06, "Li: response length; Lmax: 3000; N: retained tokens. RL and RFT are not compute-matched.", size=21)
+    box(method, 0, .075, 1, .06, r"UPDATE ALL PARAMETERS: $\theta\leftarrow\theta-\eta\nabla_\theta\mathcal{L}$   |   RL: fresh rollouts; SFT/RFT: fixed targets", size=21)
+    text(method, 0, .06, "Li: response length; Lmax: 3000; N: target tokens. Methods differ in training compute.", size=21)
 
     matched = section(0, 1.55, 6.85, "03", "Optimization: matched algorithms",
                       "Compare objectives at the same learning rate, not training loss alone.")
     matched_rates = json.loads((source / "matched_learning_rates.json").read_text())
     table(matched, 0, .66, 1, .14, ["Dev300 (%)", *matched_rates["rates"]],
           matched_rates["rows"], [.25, .15, .15, .15, .15, .15], size=22)
+    length_outcomes = json.loads((source / "length_outcomes.json").read_text())
+    if length_outcomes["threshold_tokens"] != 1000 or length_outcomes["updates"] != [113, 128]:
+        raise ValueError("Unexpected response-length diagnostic window")
+    length_rows = []
+    for name, label in (("grpo", "GRPO"), ("dr_grpo", "Dr. GRPO")):
+        run = length_outcomes["runs"][name]
+        if run["n"] != 256 or sum(run["counts"].values()) != run["n"]:
+            raise ValueError("Incomplete response-length diagnostic")
+        length_rows.append([label, *[f"{run['counts'][key]} ({100 * run['counts'][key] / run['n']:.1f}%)"
+                                      for key in ("short_correct", "short_wrong", "long_correct", "long_wrong")]])
     for x, panel, title, ylabel in ((.08, "method_reward", "Training reward\nFraction correct during training", "Correctness reward"),
                                     (.64, "method_completions/mean_length", "Response length\nTokens per training answer", "Generated tokens")):
         ax = chart(matched, x, .16, .35, .34)
@@ -246,53 +256,66 @@ def build(source, destination):
     text(matched, 0, .06, "Curves compare training correctness and answer length at LR 3e-6.", size=21)
 
     # Middle column: controlled interventions, then transfer and supervision controls.
-    controls = section(1, 15.2, 14.1, "04", "Training controls & learning dynamics",
-                       "One factor at a time; mixed groups contain both correct and incorrect answers.")
+    controls = section(1, 16.8, 12.5, "04", "Training controls & learning dynamics",
+                       "One-factor training controls and GRPO learning dynamics.")
     text(controls, 0, .86, "T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
     left = [[r[0], r[1]] for r in tables["rewards"][1]] + [[r[0], r[1]] for r in tables["exploration"][1][1:]]
     right = [[r[0], r[1]] for r in tables["regularization"][1]]
     table(controls, 0, .60, .53, .18, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
     table(controls, .56, .64, .44, .14, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
-    text(controls, .56, .61, "Anchors: T=1, G=4; beta=0, clip=0.2.\nNo variant beats its own anchor.", size=21)
     for x, y, h, panel, title, ylabel in (
-        (.08, .31, .16, "extended_reward", "Training reward\nFraction of answers correct", "Correctness reward"),
-        (.08, .06, .14, "extended_entropy", "Token entropy\nSpread of token probabilities", "Entropy"),
-        (.64, .06, .14, "extended_completions/mean_length", "Response length\nTokens per training answer", "Generated tokens"),
+        (.08, .30, .20, "extended_reward", "Training reward", "Correct fraction"),
+        (.08, .045, .13, "extended_entropy", "Token entropy", "Entropy"),
+        (.64, .045, .13, "extended_completions/mean_length", "Response length", "Generated tokens"),
     ):
         ax = chart(controls, x, y, .35, h)
         plot_series(ax, panel, "trailing_mean", "GRPO", COLORS[1])
         ax.set(title=title, xlabel="Optimizer update", ylabel=ylabel)
 
-    ax = chart(controls, .64, .31, .35, .16)
-    xs = [b["cumulative_completion_tokens"] / 1_000_000 for b in batches]
+    ax = chart(controls, .64, .30, .35, .20)
+    xs = [b["end_step"] for b in batches]
     ys = [100 * b["mixed_fraction"] for b in batches]
     smoothed = [sum(ys[max(0, i - 3):i + 1]) / min(i + 1, 4) for i in range(len(ys))]
     ax.plot(xs, ys, color="#A0A0A0", linewidth=.7, label="Batch")
     ax.plot(xs, smoothed, color=COLORS[1], linewidth=2.3, label="4-batch mean")
     ax.grid(axis="y", color="#E5E5E5")
-    ax.set(title="Mixed-reward groups\nAnswers both correct and wrong", xlabel="Training output tokens (millions)", ylabel="Mixed groups (%)", ylim=(0, 100))
+    ax.set(title="Mixed-reward groups", xlabel="Optimizer update", ylabel="Mixed groups (%)", ylim=(0, 100), xlim=(0, 512))
     ax.legend(frameon=False, loc="upper right")
 
-    transfer = section(1, 1.55, 13.0, "05", "Generalization & method comparison",
-                       "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.")
+    transfer = section(1, 1.55, 14.6, "05", "Generalization & method comparison",
+                       "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.\n"
+                       "Base to GRPO-512: MATH +35.6 [30.6, 40.6]; GSM8K +47 [36, 58] pp (paired 95% CI).")
+    def transfer_y(y):
+        return (y * 13.0 + 1.6) / 14.6
+
+    def transfer_h(h):
+        return h * 13.0 / 14.6
+
     headers, rows = tables["main_results"]
-    transposed = [[benchmark, *[row[i] for row in rows]] for i, benchmark in enumerate(headers[1:], start=1)]
-    table(transfer, 0, .66, 1, .21,
-          ["Benchmark", "Base", "RFT", "GRPO\n1e-6", "Dr. GRPO\n1e-6", "GRPO\n3e-6", "Dr. GRPO\n3e-6"],
-          transposed, [.19, .12, .12, .14, .15, .14, .14], size=20)
-    table(transfer, 0, .48, 1, .15, *tables["checkpoint_transfer_aime"], [.40, .15, .15, .15, .15], size=20)
-    text(transfer, 0, .465, "MATH-500 accuracy by dataset difficulty (%)", size=21, weight="bold")
+    sft = {"Dev300": "43.7", "MATH-500": "46.2", "GSM8K-100": "70.0", "AIME 25+26": "0.0"}
+    transposed = [[benchmark, rows[0][i], sft[benchmark], *[row[i] for row in rows[1:]]]
+                  for i, benchmark in enumerate(headers[1:], start=1)]
+    table(transfer, 0, transfer_y(.65), 1, transfer_h(.20),
+          ["Benchmark", "Base", "SFT", "RFT", "GRPO\n1e-6", "Dr. GRPO\n1e-6", "GRPO\n3e-6", "Dr. GRPO\n3e-6"],
+          transposed, [.18, .10, .10, .10, .13, .13, .13, .13], size=20)
+    checkpoint_header, checkpoint_rows = tables["checkpoint_transfer_aime"]
+    checkpoint_deltas = ("-6.0 [-10.7, -1.7]", "+1.6 [-1.4, 4.8]", "+11 [4, 18]", "")
+    checkpoint_rows = [[f"{row[0]} ({delta})" if delta else row[0], *row[1:]]
+                       for row, delta in zip(checkpoint_rows, checkpoint_deltas, strict=True)]
+    table(transfer, 0, transfer_y(.48), 1, transfer_h(.15), ["Metric / 128 to 512 gain [95% CI]", *checkpoint_header[1:]],
+          checkpoint_rows, [.40, .15, .15, .15, .15], size=20)
+    text(transfer, 0, transfer_y(.465), "MATH-500 accuracy by dataset difficulty (%)", size=21, weight="bold")
     difficulty_rows = [[str(r["level"]), str(r["n"]), *[f"{100 * count / r['n']:.1f}" for count in r["correct"]]]
                        for r in difficulty]
-    table(transfer, 0, .285, 1, .155, ["Level", "n", "Base", "RFT", "GRPO 128", "Dr. 128", "GRPO 512"],
+    table(transfer, 0, transfer_y(.285), 1, transfer_h(.155), ["Level", "n", "Base", "RFT", "GRPO 128", "Dr. 128", "GRPO 512"],
           difficulty_rows, [.12, .09, .13, .13, .18, .17, .18], size=20)
     categories = [r for r in points if r["panel"] == "category_accuracy"]
     names = list(dict.fromkeys(r["series"] for r in categories))
     models = ("base_no_rl", "step128", "step256", "step512")
     values = [[float(next(r["y"] for r in categories if r["series"] == name and r["x"] == model)) for model in models] for name in names]
-    text(transfer, 0, .255, "MATH-500: accuracy by topic (%)", size=21, weight="bold")
-    text(transfer, .64, .255, "RFT vs RL-512", size=21, weight="bold")
-    ax = chart(transfer, .22, .045, .34, .17)
+    text(transfer, 0, transfer_y(.255), "MATH-500: accuracy by topic (%)", size=21, weight="bold")
+    text(transfer, .64, transfer_y(.255), "SFT / RFT / RL-512", size=21, weight="bold")
+    ax = chart(transfer, .22, transfer_y(.07), .34, transfer_h(.16))
     ax.imshow(values, vmin=0, vmax=100, cmap="YlGnBu", aspect="auto")
     ax.set(xticks=range(4), xticklabels=("Base", "128", "256", "512"), yticks=range(len(names)),
            yticklabels=[n.replace("Counting & Probability", "Count. & Prob.").replace("Intermediate Algebra", "Int. Algebra") for n in names])
@@ -300,10 +323,16 @@ def build(source, destination):
     for i, row in enumerate(values):
         for j, value in enumerate(row):
             ax.text(j, i, f"{value:.0f}", ha="center", va="center", fontsize=15, color="white" if value > 65 else "black")
-    efficiency = [r for r in tables["rft_grpo_efficiency"][1] if "mean output" in r[0] or "cap hits" in r[0]]
-    efficiency_labels = {"MATH-500 mean output tokens": "Mean tokens", "MATH-500 cap hits / 500": "Cap hits / 500"}
-    efficiency = [[efficiency_labels[r[0]], *r[1:]] for r in efficiency]
-    table(transfer, .64, .045, .36, .17, ["Measure", "RFT", "RL-512"], efficiency, [.55, .22, .23], size=21)
+    efficiency = [["Mean tokens", "2207", "2733", "626"],
+                  ["Cap hits / 500", "353", "434", "20"]]
+    table(transfer, .64, transfer_y(.07), .36, transfer_h(.16), ["MATH-500", "SFT", "RFT", "RL-512"],
+          efficiency, [.43, .18, .18, .21], size=21)
+    text(transfer, 0, transfer_y(.025), "Strict boxed regrading: RL scores shift <=0.3 pp; base scores shift more.", size=21)
+    table(transfer, 0, .01, 1, .095, ["Retention (RL: 128)", "Base", "SFT", "RFT", "GRPO", "Dr. GRPO"],
+          [["WikiText PPL", "24.04", "24.10", "24.22", "24.11", "24.09"],
+           ["BoolQ raw %", "55", "54", "54", "54", "54"],
+           ["ARC-Easy raw %", "73", "74", "73", "73", "73"]],
+          [.25, .15, .15, .15, .15, .15], size=19)
 
     # Right column: reliability versus coverage, followed by the cost of selection.
     reliability = section(2, 15.2, 14.1, "06", "Reliability is not oracle coverage",
@@ -313,20 +342,14 @@ def build(source, destination):
         plot_series(ax, "sampled_pass_at_k", policy, label, color, marker="o", markersize=4)
     ax.set(title="Oracle pass@k\nAt least one correct of k answers", xlabel="Candidate budget k", ylabel="At least one correct (%)", ylim=(20, 100), xticks=(1, 2, 4, 8))
     ax.legend(fontsize=13, frameon=False, loc="lower right")
-    for i, (policy, label, color) in enumerate(zip(POLICIES, LABELS, COLORS, strict=True)):
-        ax = chart(reliability, .62, .765 - i * .072, .37, .047)
+    ax = chart(reliability, .60, .55, .38, .28)
+    for policy, label, color in zip(POLICIES, LABELS, COLORS, strict=True):
         xs, ys = zip(*series(points, "sampled_length_distribution_smoothed", policy))
-        ax.fill_between(xs, ys, color=color, alpha=.22)
-        ax.plot(xs, ys, color=color, linewidth=1.7)
-        ax.set(xlim=(0, 3000), yticks=[])
-        ax.spines[["left", "right", "top"]].set_visible(False)
-        ax.text(.01, .88, label, transform=ax.transAxes, va="top", fontsize=14)
-        if i < 3:
-            ax.set_xticks([])
-        else:
-            ax.set(xlabel="Generated tokens (non-truncated)", xticks=(0, 1000, 2000, 3000))
-            ax.tick_params(labelsize=13)
-    text(reliability, .58, .89, "Response lengths\nNon-truncated answer distribution", size=21, weight="bold")
+        ax.plot(xs, ys, color=color, linewidth=2.3, label=label)
+    ax.set(title="Response-length distribution\nNon-truncated sampled answers", xlabel="Generated tokens", ylabel="Responses (%)",
+           xlim=(0, 3000), xticks=(0, 1000, 2000, 3000))
+    ax.grid(axis="y", color="#E5E5E5")
+    ax.legend(fontsize=12, frameon=False, ncol=2)
     table(reliability, 0, .34, 1, .16, ["Policy", "All 8 correct %", "All 8 wrong %", "Answer entropy", "Mean tokens", "Cap-hit %"],
           tables["sampled_distribution"][1], [.15, .18, .17, .19, .16, .15], size=20)
     text(reliability, 0, .305, "Base to RL-512: pass@1 +44 pp; pass@8 +11 pp.\nReliability improves more than sampled coverage; cap hits fall 10.6% to 2.1%.", size=21)
@@ -348,27 +371,27 @@ def build(source, destination):
     cost_rows = cost_table(tables["external_selection"][1])
     cost_header = ["Benchmark", "Policy", "Greedy %", "Vote %", "Gain (pp)", "Token ratio"]
     table(inference, 0, .66, 1, .18, cost_header, cost_rows, [.24, .18, .14, .14, .14, .16], size=22)
-    text(inference, 0, .61, "Ratio = voting output tokens / the same policy's greedy output tokens.\nSmall observed gains at 5.8-8.4x cost; oracle availability is not selected accuracy.", size=21)
-    ax = chart(inference, .075, .29, .37, .21)
+    text(inference, 0, .64, "Ratio = voting output tokens / the same policy's greedy output tokens.\nSmall observed gains at 5.8-8.4x cost; oracle availability is not selected accuracy.", size=21)
+    ax = chart(inference, .075, .37, .37, .15)
     for policy, label, color in zip(POLICIES, LABELS, COLORS, strict=True):
         plot_series(ax, "inference_temperature_vote", policy, label, color, marker="o", markersize=4)
     ax.set(title="Sampling temperature\nVote accuracy at each temperature", xlabel="Temperature (8 candidates)", ylabel="Vote accuracy (%)", xticks=(.4, .7, 1.), ylim=(20, 100))
     ax.legend(fontsize=12, frameon=False, ncol=2, loc="lower left")
-    ax = chart(inference, .61, .29, .37, .21)
+    ax = chart(inference, .61, .37, .37, .15)
     for name, label, color in (("first", "First", COLORS[0]), ("majority_first", "Majority + first", COLORS[1]), ("plurality", "Plurality", COLORS[3])):
         plot_series(ax, "selection_rule_budget", name, label, color, marker="o", markersize=4)
     ax.set(title="Selection rule\nAccuracy versus number of answers", xlabel="Candidate budget (RL-256, T=0.4)", ylabel="Selected accuracy (%)", xticks=(1, 2, 4, 8), ylim=(74, 94))
     ax.legend(fontsize=12, frameon=False, loc="upper left")
-    text(inference, 0, .22, "Left: vote accuracy by temperature. Right: accuracy by selection rule.\nSelection curves reuse saved candidates; costs count output tokens only.", size=21)
+    text(inference, 0, .27, "Left: vote versus temperature. Right: selection versus candidate budget.", size=21)
 
     conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 3.4 / height])
     conclusion.set_axis_off()
     conclusion.add_patch(Rectangle((0, 0), 1, 1, transform=conclusion.transAxes,
                                     facecolor="#FAF7EE", edgecolor="#C5AC71"))
     text(conclusion, .012, .97, "TAKEAWAYS", size=24, weight="bold", color=gold)
-    text(conclusion, .012, .81, "RL improves MATH-500 accuracy and sampled answer consistency.\nLevel 5: 29.9% base to 47.0% at update 512.\nLater updates improve GSM8K but reduce Dev300 accuracy.\nVoting yields small gains at substantially higher output-token cost.", size=21)
-    text(conclusion, .012, .40, "FUTURE PLAN", size=24, weight="bold", color=gold)
-    text(conclusion, .012, .29, "Scale data and updates; compare additional RL objectives.\nStudy rewards, matched compute and difficulty-aware sampling.\nAblate optimization and selection; audit reasoning errors.", size=21)
+    text(conclusion, .012, .82, "RL improves math accuracy and makes correct answers more consistent.\nThe smaller increase in sampled coverage suggests stronger use of existing\nabilities, though it does not rule out new skills. Transfer varies across tasks,\nand a correct final answer alone cannot establish a valid proof.", size=19)
+    text(conclusion, .012, .41, "FUTURE PLAN", size=24, weight="bold", color=gold)
+    text(conclusion, .012, .29, "Scale data and training, and compare RL objectives and reward designs\nat matched compute. Test harder problems to separate improved consistency\nfrom new coverage; audit reasoning and inference cost alongside accuracy.", size=19)
 
     case_path = project_root() / "docs/problem_case_studies/case_summaries.json"
     cases = json.loads(case_path.read_text())["cases"]
@@ -393,21 +416,28 @@ def build(source, destination):
             validate_rft_response(rft_records[case["source_index"]], saved["responses"]["rft"])
     for case in selected_cases:
         case["rft_observation"] = rft_records[case["source_index"]]
-    for column, title, lines in (
-        (0, "ILLUSTRATIVE FIX: common quadratic factor (held-out MATH)", (
-            r"$F=x^4+6x^2+25,\quad H=3x^4+4x^2+28x+5$; monic $p\mid F,H$; find $p(1)$.",
-            r"128 / RFT: $p=x^2+2x+5\Rightarrow8$ (wrong). 512: $3F-H=14(x^2-2x+5)\Rightarrow4$.",
-            "RFT selects the wrong-sign factor, then repeats text to cap; RL-512 uses degree reduction. Illustrative only.")),
-        (1, "ILLUSTRATIVE REGRESSION: one fork, spoon and knife", (
-            r"6 of each utensil; draw 3. Correct probability: $6^3/\binom{18}{3}=9/34$.",
-            r"128 / RFT: $9/34$ (correct). 512: same setup, but states $1/4$ and has an extraction issue.",
-            "A correct setup need not produce a correct final answer. Saved outputs are paraphrased.")),
-    ):
-        case_ax = fig.add_axes([(1 + column * 15.15) / width, .15 / height, 14.5 / width, 1.3 / height])
-        case_ax.set_axis_off()
-        text(case_ax, 0, .98, title, size=19, weight="bold", color=gold)
-        for y, line in zip((.73, .48, .23), lines, strict=True):
-            text(case_ax, 0, y, line, size=17)
+    comparison_ax = fig.add_axes([1 / width, .15 / height, 14.5 / width, 1.3 / height])
+    comparison_ax.set_axis_off()
+    text(comparison_ax, 0, .98, "GRPO vs Dr. GRPO | LR 3e-6 | updates 113-128 | long: >=1,000 tokens", size=19, weight="bold", color=gold)
+    table(comparison_ax, 0, .12, 1, .63,
+          ["n=256 each", "Short correct", "Short wrong", "Long correct", "Long wrong"],
+          length_rows, [.22, .195, .195, .195, .195], size=19)
+    case_ax = fig.add_axes([(1 + 15.15) / width, .15 / height, 7.10 / width, 1.3 / height])
+    case_ax.set_axis_off()
+    text(case_ax, 0, .98, "FIX: common quadratic factor", size=19, weight="bold", color=gold)
+    for y, line in zip((.73, .48, .23), (
+            r"$F=x^4+6x^2+25$; $H=3x^4+4x^2+28x+5$; find $p(1)$.",
+            r"128 / RFT: $p(1)=8$; 512: $3F-H=14p$.",
+            "512: 4; RFT: 8 (wrong)."), strict=True):
+        text(case_ax, 0, y, line, size=17)
+    regression_ax = fig.add_axes([(1 + 15.15 + 7.35) / width, .15 / height, 7.15 / width, 1.3 / height])
+    regression_ax.set_axis_off()
+    text(regression_ax, 0, .98, "REGRESSION: one of each utensil", size=19, weight="bold", color=gold)
+    for y, line in zip((.73, .48, .23), (
+            r"6 each of fork, spoon, knife; draw 3: $6^3/\binom{18}{3}=9/34$.",
+            r"128 / RFT: $9/34$ (correct); 512: $1/4$ (wrong).",
+            "Same setup, wrong answer; paraphrased."), strict=True):
+        text(regression_ax, 0, y, line, size=17)
     for ax in fig.axes:
         if ax.get_title():
             ax.title.set_fontsize(21)
@@ -431,7 +461,8 @@ def build(source, destination):
     for i, (parent, left) in enumerate(content_axes):
         for other_parent, right in content_axes[i + 1:]:
             if parent is other_parent and left.get_tightbbox(renderer).overlaps(right.get_tightbbox(renderer)):
-                layout_errors.append(f"Plots/tables overlap in section: {parent.texts[1].get_text()}")
+                layout_errors.append(f"Plots/tables overlap in section: {parent.texts[1].get_text()} "
+                                     f"({left.get_position().bounds}, {right.get_position().bounds})")
     method_text = [artist for parent, artist in audited_text if parent is method]
     for i, left in enumerate(method_text):
         for right in method_text[i + 1:]:

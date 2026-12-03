@@ -1,27 +1,28 @@
 # Current A0 Poster
 
-This is the sole published poster: the selected seven-section, block-pseudocode version. Older layouts are archived locally outside the repository under `/home/pham156/poster_archive/math-reasoning-agent/20261202/`. The legacy `docs/poster_mathematical/` and `docs/poster_story/` folders are ignored and must not be published.
+This is the sole published poster: the selected seven-section, block-pseudocode version. Older layouts are archived locally under `/home/pham156/math-reasoning-agent/local/poster_archive/home-20261202/`. The legacy `docs/poster_mathematical/` and `docs/poster_story/` folders are ignored and must not be published.
 
 - [Print-ready PDF](research_poster.pdf)
 - [PNG preview](research_poster.png)
 - [Editable SVG](research_poster.svg)
 - [Presentation script](presentation_script.md)
+- [Experiment outputs and source map](experiment_outputs.md)
 
 A0 landscape, 1189 x 841 mm; print at actual size. The unchanged Purdue logo in `assets/` remains Purdue's trademark.
 
 ## Story
 
 1. Motivation and setup: accuracy, reliability, transfer and cost; model and dataset splits.
-2. Methods: block-connected pseudocode for GRPO, Dr. GRPO and RFT; no redundant methods table.
-3. Matched optimization: development accuracy across five learning rates and training reward/length comparisons. The rate table is frozen in `source_data/matched_learning_rates.json`.
-4. Training controls and dynamics: reward, sampling, KL and clipping tables; reward, mixed-reward groups, entropy and response-length plots.
-5. Generalization: algorithm, checkpoint and MATH-500 difficulty tables, category heatmap and aligned RFT output-cost comparison. Difficulty counts and source locations are frozen in `source_data/math500_difficulty.json`.
+2. Methods: block-connected pseudocode for GRPO and Dr. GRPO, plus SFT with human reference solutions and RFT with filtered model-generated targets.
+3. Matched optimization: development accuracy across five learning rates, response-length outcomes for the matched 3e-6 runs, and training reward/length curves. The rate and outcome tables are frozen in `source_data/matched_learning_rates.json` and `source_data/length_outcomes.json`.
+4. Training controls and dynamics: reward, sampling, KL and clipping tables and training plots.
+5. Generalization: SFT/RFT/RL comparison, checkpoint and MATH-500 difficulty tables, category heatmap, output-length comparison, and WikiText/BoolQ/ARC retention table. Difficulty counts and source locations are frozen in `source_data/math500_difficulty.json`.
 6. Reliability: oracle pass@k, length distributions, sampled diagnostics and problem migration.
-7. Inference: voting accuracy and token-ratio table, temperature/selection controls, takeaways and future plan.
+7. Inference: voting accuracy and token-ratio table, temperature/selection controls, takeaways and future plan. Paired confidence intervals appear with the benchmark tables in Section 5.
 
-The two selected held-out MATH cases show a polynomial fix and probability regression. RFT returns 8 rather than 4 on the polynomial and correctly returns 9/34 on the probability case; both RFT outputs hit the token cap. These are illustrative paraphrases, not prevalence estimates. `reasoning_cases.json` and `rft_case_evidence.json` retain source details and exact excerpts; available scratch evidence is hash-checked during rebuilding.
+The poster shows a held-out polynomial fix and a probability regression side by side in the middle-column footer. RFT returns 8 rather than 4 on the polynomial and correctly returns 9/34 on the probability case; both RFT outputs hit the token cap. These are illustrative paraphrases, not prevalence estimates. `reasoning_cases.json` and `rft_case_evidence.json` retain source details and exact excerpts; available scratch evidence is hash-checked during rebuilding.
 
-Dev300 means 300 held-out MATH train problems disjoint from the 512 training problems; Dev100 is a fixed subset. AIME 2025+2026 is pooled over 60 problems. RFT and RL are not compute-matched. Oracle availability is not selected accuracy. Token ratios compare voting output tokens with the same policy's greedy output tokens, not input tokens, runtime or FLOPs.
+Dev300 means 300 held-out MATH train problems disjoint from the 512 training problems; Dev100 is a fixed subset. AIME 2025+2026 is pooled over 60 problems. The supervised and RL arms are not compute-matched. Each training setting uses one seed; paired question-level intervals do not capture training variation. MATH-500 and GSM8K were inspected during the project. Strict boxed grading changes some base-model scores more than RL scores. Oracle availability is not selected accuracy. Token ratios compare voting output tokens with the same policy's greedy output tokens, not input tokens, runtime or FLOPs.
 
 ## Rebuild
 
