@@ -248,9 +248,9 @@ def build(source, destination):
     text(matched, 0, .06, "Curves compare training correctness and answer length at LR 3e-6.", size=21)
 
     # Middle column: controlled interventions, then transfer and supervision controls.
-    controls = section(1, 16.8, 12.5, "04", "Training controls & learning dynamics",
-                       "One-factor controls (one training seed each; small gaps may be run noise) and GRPO dynamics.")
-    text(controls, 0, .86, "T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
+    controls = section(1, 17.6, 11.7, "04", "Training controls & learning dynamics",
+                       "One-factor training controls and GRPO learning dynamics.")
+    text(controls, 0, .86, "Training T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
     left = [[r[0], r[1]] for r in tables["rewards"][1]] + [[r[0], r[1]] for r in tables["exploration"][1][1:]]
     right = [[r[0], r[1]] for r in tables["regularization"][1]]
     table(controls, 0, .60, .53, .18, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
@@ -274,14 +274,14 @@ def build(source, destination):
     ax.set(title="Mixed-reward groups", xlabel="Optimizer update", ylabel="Mixed groups (%)", ylim=(0, 100), xlim=(0, 512))
     ax.legend(frameon=False, loc="upper right")
 
-    transfer = section(1, 1.55, 14.6, "05", "Generalization & method comparison",
-                       "Greedy; RL columns at 128 updates. Strict boxed regrading moves RL <=0.3 pp, base more.\n"
+    transfer = section(1, 1.55, 15.4, "05", "Generalization & method comparison",
+                       "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.\n"
                        "Base to GRPO-512: MATH +35.6 [30.6, 40.6]; GSM8K +47 [36, 58] pp (paired 95% CI).")
     def transfer_y(y):
-        return (y * 13.0 + 1.6) / 14.6
+        return (y * 13.8 + 1.6) / 15.4
 
     def transfer_h(h):
-        return h * 13.0 / 14.6
+        return h * 13.8 / 15.4
 
     headers, rows = tables["main_results"]
     sft = {"Dev300": "43.7", "MATH-500": "46.2", "GSM8K-100": "70.0", "AIME 25+26": "0.0"}
@@ -318,8 +318,8 @@ def build(source, destination):
     efficiency = [["Mean tokens", "2207", "2733", "626"],
                   ["Cap hits / 500", "353", "434", "20"]]
     table(transfer, .64, transfer_y(.07), .36, transfer_h(.16), ["MATH-500", "SFT", "RFT", "RL-512"],
-          efficiency, [.43, .17, .17, .23], size=21)
-    text(transfer, 0, transfer_y(.025), "Non-math retention (RL at LR 1e-6): BoolQ/ARC 100 questions each; lower PPL is better.", size=21)
+          efficiency, [.43, .18, .18, .21], size=21)
+    text(transfer, 0, transfer_y(.025), "Strict boxed regrading: RL scores shift <=0.3 pp; base scores shift more.", size=21)
     table(transfer, 0, .01, 1, .095, ["Retention (RL: 128)", "Base", "SFT", "RFT", "GRPO", "Dr. GRPO"],
           [["WikiText PPL", "24.04", "24.10", "24.22", "24.11", "24.09"],
            ["BoolQ raw %", "55", "54", "54", "54", "54"],
@@ -358,25 +358,54 @@ def build(source, destination):
     text(reliability, .51, .225, "PROBLEM-LEVEL MIGRATION\nCells: questions by correct samples.\n\nAll 8 correct: 27 to 47\nAll 8 wrong: 9 to 10\n\nGreater consistency coexists\nwith regressions and persistent failures.", size=23)
 
     inference = section(2, 1.55, 13.0, "07", "Inference: does extra compute pay off?",
-                        "Eight samples at T=0.7; strict-majority vote, first-candidate fallback.")
-    costs = cost_points(tables["external_selection"][1])
-    cost_rows = cost_table(tables["external_selection"][1])
-    cost_header = ["Benchmark", "Policy", "Greedy %", "Vote %", "Gain (pp)", "Token ratio"]
-    table(inference, 0, .66, 1, .18, cost_header, cost_rows, [.24, .18, .14, .14, .14, .16], size=22)
-    text(inference, 0, .64, "Ratio = voting output tokens / the same policy's greedy output tokens.\nSmall observed gains at 5.8-8.4x cost; oracle availability is not selected accuracy.", size=21)
+                        "Benchmark voting: T=0.7; plurality, earliest tied answer.")
+    benchmark_budgets = json.loads((source / "benchmark_budgets.json").read_text())
+    if benchmark_budgets["temperature"] != .7 or len(benchmark_budgets["runs"]) != 4:
+        raise ValueError("Expected four complete benchmark voting conditions")
+    costs = []
+    cost_header = ["Benchmark", "Policy", "Greedy %", "2: % / ratio", "4: % / ratio", "8: % / ratio"]
+    budget_rows = []
+    for run in benchmark_budgets["runs"]:
+        dataset = "MATH-500" if "math500" in run["key"] else "GSM8K-100"
+        policy = "No RL" if run["key"].startswith("base_") else "GRPO 512"
+        budget_rows.append([dataset, policy, f"{100 * run['greedy_accuracy']:.1f}",
+                            *[f"{100 * run['budgets'][str(k)]['accuracy']:.1f} / {run['budgets'][str(k)]['token_ratio']:.2f}x" for k in (2, 4, 8)]])
+        costs.extend({"benchmark": dataset, "policy": policy, "n": run["n"],
+                      "mode": mode, "accuracy_percent": accuracy, "relative_output_tokens": ratio}
+                     for mode, accuracy, ratio in (("Greedy", 100 * run["greedy_accuracy"], 1.),
+                                                    ("Plurality (8)", 100 * run["budgets"]["8"]["accuracy"], run["budgets"]["8"]["token_ratio"])))
+    cost_rows = budget_rows
+    table(inference, 0, .66, 1, .18, cost_header,
+          budget_rows, [.20, .15, .12, .175, .175, .18], size=20)
+    text(inference, 0, .64, "Ratio = voting output tokens / same policy's greedy output tokens.\n2 and 4 use the first saved candidates; 8 uses the full group.", size=21)
     ax = chart(inference, .075, .37, .37, .15)
+    with (source / "temperature_plurality.csv").open() as stream:
+        temperature_rows = list(csv.DictReader(stream))
     for policy, label, color in zip(POLICIES, LABELS, COLORS, strict=True):
-        plot_series(ax, "inference_temperature_vote", policy, label, color, marker="o", markersize=4)
-    ax.set(title="Sampling temperature\nVote accuracy at each temperature", xlabel="Temperature (8 candidates)", ylabel="Vote accuracy (%)", xticks=(.4, .7, 1.), ylim=(20, 100))
+        name = "base" if policy == "base" else policy
+        rows = sorted((r for r in temperature_rows if r["checkpoint"] == name), key=lambda r: float(r["temperature"]))
+        if [float(r["temperature"]) for r in rows] != [.4, .7, 1.] or any(int(r["n"]) != 100 for r in rows):
+            raise ValueError("Temperature plot requires complete Dev100 conditions")
+        ax.plot([float(r["temperature"]) for r in rows], [100 * float(r["accuracy"]) for r in rows],
+                label=label, color=color, marker="o", markersize=4, linewidth=2.3)
+    ax.grid(axis="y", color="#E5E5E5")
+    ax.set(title="Dev100: sampling temperature\nPlurality accuracy at each temperature", xlabel="Temperature (8 candidates)", ylabel="Plurality accuracy (%)", xticks=(.4, .7, 1.), ylim=(20, 100))
     ax.legend(fontsize=12, frameon=False, ncol=2, loc="lower left")
     ax = chart(inference, .61, .37, .37, .15)
+    with (source / "selection_budget_t07.csv").open() as stream:
+        selection_rows = list(csv.DictReader(stream))
     for name, label, color in (("first", "First", COLORS[0]), ("majority_first", "Majority + first", COLORS[1]), ("plurality", "Plurality", COLORS[3])):
-        plot_series(ax, "selection_rule_budget", name, label, color, marker="o", markersize=4)
-    ax.set(title="Selection rule\nAccuracy versus number of answers", xlabel="Candidate budget (RL-256, T=0.4)", ylabel="Selected accuracy (%)", xticks=(1, 2, 4, 8), ylim=(74, 94))
+        selected = [r for r in selection_rows if r["rule"] == name]
+        if [int(r["k"]) for r in selected] != [1, 2, 4, 8] or any(int(r["n"]) != 100 for r in selected):
+            raise ValueError("Selection curve requires complete Dev100 budgets")
+        ax.plot([int(r["k"]) for r in selected], [100 * float(r["accuracy"]) for r in selected],
+                label=label, color=color, marker="o", markersize=4, linewidth=2.3)
+    ax.grid(axis="y", color="#E5E5E5")
+    ax.set(title="Dev100: selection rule\nAccuracy versus number of answers", xlabel="Candidate budget (RL-512, T=0.7)", ylabel="Selected accuracy (%)", xticks=(1, 2, 4, 8), ylim=(72, 92))
     ax.legend(fontsize=12, frameon=False, loc="upper left")
-    text(inference, 0, .27, "Left: vote versus temperature. Right: selection versus candidate budget.", size=21)
+    text(inference, 0, .27, "Left: fixed-order plurality. Right: selection averaged over subsets/order.", size=21)
 
-    conclusion = fig.add_axes([31.3 / width, .75 / height, 14.5 / width, 3.4 / height])
+    conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 3.4 / height])
     conclusion.set_axis_off()
     conclusion.add_patch(Rectangle((0, 0), 1, 1, transform=conclusion.transAxes,
                                     facecolor="#FAF7EE", edgecolor="#C5AC71"))
@@ -483,6 +512,7 @@ def build(source, destination):
         writer.writerows(cost_rows)
     provenance = {str(path.relative_to(project_root())): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in (source / "evidence.json", source / "plotted_data.csv",
+                               source / "selection_budget_t07.csv", source / "benchmark_budgets.json", source / "temperature_plurality.csv",
                                project_root() / "docs/poster/assets/PU-H-Full-RGB.png", case_path, rft_path)}
     (destination / "reasoning_cases.json").write_text(json.dumps(selected_cases, indent=2) + "\n")
     (destination / "evidence.json").write_text(json.dumps({"snapshot_date": evidence["snapshot_date"],
