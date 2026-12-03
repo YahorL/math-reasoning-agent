@@ -249,7 +249,7 @@ def build(source, destination):
 
     # Middle column: controlled interventions, then transfer and supervision controls.
     controls = section(1, 16.8, 12.5, "04", "Training controls & learning dynamics",
-                       "One-factor training controls and GRPO learning dynamics.")
+                       "One-factor controls (one training seed each; small gaps may be run noise) and GRPO dynamics.")
     text(controls, 0, .86, "T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
     left = [[r[0], r[1]] for r in tables["rewards"][1]] + [[r[0], r[1]] for r in tables["exploration"][1][1:]]
     right = [[r[0], r[1]] for r in tables["regularization"][1]]
@@ -275,7 +275,7 @@ def build(source, destination):
     ax.legend(frameon=False, loc="upper right")
 
     transfer = section(1, 1.55, 14.6, "05", "Generalization & method comparison",
-                       "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.\n"
+                       "Greedy; RL columns at 128 updates. Strict boxed regrading moves RL <=0.3 pp, base more.\n"
                        "Base to GRPO-512: MATH +35.6 [30.6, 40.6]; GSM8K +47 [36, 58] pp (paired 95% CI).")
     def transfer_y(y):
         return (y * 13.0 + 1.6) / 14.6
@@ -318,8 +318,8 @@ def build(source, destination):
     efficiency = [["Mean tokens", "2207", "2733", "626"],
                   ["Cap hits / 500", "353", "434", "20"]]
     table(transfer, .64, transfer_y(.07), .36, transfer_h(.16), ["MATH-500", "SFT", "RFT", "RL-512"],
-          efficiency, [.43, .18, .18, .21], size=21)
-    text(transfer, 0, transfer_y(.025), "Strict boxed regrading: RL scores shift <=0.3 pp; base scores shift more.", size=21)
+          efficiency, [.43, .17, .17, .23], size=21)
+    text(transfer, 0, transfer_y(.025), "Non-math retention (RL at LR 1e-6): BoolQ/ARC 100 questions each; lower PPL is better.", size=21)
     table(transfer, 0, .01, 1, .095, ["Retention (RL: 128)", "Base", "SFT", "RFT", "GRPO", "Dr. GRPO"],
           [["WikiText PPL", "24.04", "24.10", "24.22", "24.11", "24.09"],
            ["BoolQ raw %", "55", "54", "54", "54", "54"],
@@ -376,7 +376,7 @@ def build(source, destination):
     ax.legend(fontsize=12, frameon=False, loc="upper left")
     text(inference, 0, .27, "Left: vote versus temperature. Right: selection versus candidate budget.", size=21)
 
-    conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 3.4 / height])
+    conclusion = fig.add_axes([31.3 / width, .75 / height, 14.5 / width, 3.4 / height])
     conclusion.set_axis_off()
     conclusion.add_patch(Rectangle((0, 0), 1, 1, transform=conclusion.transAxes,
                                     facecolor="#FAF7EE", edgecolor="#C5AC71"))
