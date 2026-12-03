@@ -253,18 +253,18 @@ def build(source, destination):
     text(controls, 0, .86, "Training T: sampling randomness; G: solutions/problem. KL beta: reference-policy penalty.\nClip epsilon: objective ratio bounds [1-epsilon, 1+epsilon], not hard probability limits.", size=21)
     left = [[r[0], r[1]] for r in tables["rewards"][1]] + [[r[0], r[1]] for r in tables["exploration"][1][1:]]
     right = [[r[0], r[1]] for r in tables["regularization"][1]]
-    table(controls, 0, .592, .53, .188, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
-    table(controls, .56, .634, .44, .146, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
+    table(controls, 0, .55, .53, .23, ["LR 3e-6", "Dev300 %"], left, [.73, .27], size=21)
+    table(controls, .56, .61, .44, .17, ["LR 1e-6", "Dev300 %"], right, [.69, .31], size=21)
     for x, y, h, panel, title, ylabel in (
-        (.08, .34, .20, "extended_reward", "Training reward", "Correct fraction"),
-        (.08, .125, .13, "extended_entropy", "Token entropy", "Entropy"),
-        (.64, .125, .13, "extended_completions/mean_length", "Response length", "Generated tokens"),
+        (.08, .29, .20, "extended_reward", "Training reward", "Correct fraction"),
+        (.08, .045, .13, "extended_entropy", "Token entropy", "Entropy"),
+        (.64, .045, .13, "extended_completions/mean_length", "Response length", "Generated tokens"),
     ):
         ax = chart(controls, x, y, .35, h)
         plot_series(ax, panel, "trailing_mean", "GRPO", COLORS[1])
         ax.set(title=title, xlabel="Optimizer update", ylabel=ylabel)
 
-    ax = chart(controls, .64, .34, .35, .20)
+    ax = chart(controls, .64, .29, .35, .20)
     xs = [b["end_step"] for b in batches]
     ys = [100 * b["mixed_fraction"] for b in batches]
     smoothed = [sum(ys[max(0, i - 3):i + 1]) / min(i + 1, 4) for i in range(len(ys))]
@@ -274,15 +274,15 @@ def build(source, destination):
     ax.set(title="Mixed-reward groups", xlabel="Optimizer update", ylabel="Mixed groups (%)", ylim=(0, 100), xlim=(0, 512))
     ax.legend(frameon=False, loc="upper right")
 
-    transfer = section(1, 2.2, 15.25, "05", "Generalization & method comparison",
+    transfer = section(1, 2.2, 15.35, "05", "Generalization & method comparison",
                        "Greedy accuracy; GRPO and Dr. GRPO columns use 128 updates.\n"
                        "Base to GRPO-512 (paired 95% CI, pp): Dev +24.0 [17.7, 30.3]; MATH +35.6 [30.6, 40.6].\n"
                        "GSM8K +47 [36, 58]; AIME +3.3 [0.0, 8.3].")
     def transfer_y(y):
-        return (y * 13.65 + 1.6) / 15.25
+        return (y * 13.75 + 1.6) / 15.35
 
     def transfer_h(h):
-        return h * 13.65 / 15.25
+        return h * 13.75 / 15.35
 
     headers, rows = tables["main_results"]
     sft = {"Dev300": "43.7", "MATH-500": "46.2", "GSM8K-100": "70.0", "AIME 25+26": "0.0"}
@@ -356,7 +356,7 @@ def build(source, destination):
     ax.set(xlabel="Correct of 8 at update 512", ylabel="At update 128", xticks=(0, 4, 8), yticks=(0, 4, 8))
     text(reliability, .51, .225, "PROBLEM-LEVEL MIGRATION\nCells: questions by correct samples.\n\nAll 8 correct: 27 to 47\nAll 8 wrong: 9 to 10\n\nGreater consistency coexists\nwith regressions and persistent failures.", size=23)
 
-    inference = section(2, 1.55, 13.0, "07", "Inference: does extra compute pay off?",
+    inference = section(2, 1.55, 13.1, "07", "Inference: does extra compute pay off?",
                         "Benchmark voting: T=0.7; plurality, earliest tied answer.")
     benchmark_budgets = json.loads((source / "benchmark_budgets.json").read_text())
     if benchmark_budgets["temperature"] != .7 or len(benchmark_budgets["runs"]) != 4:
@@ -404,12 +404,12 @@ def build(source, destination):
     ax.legend(fontsize=12, frameon=False, loc="upper left")
     text(inference, 0, .27, "Left: fixed-order plurality. Right: selection averaged over subsets/order.", size=21)
 
-    conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 3.4 / height])
+    conclusion = fig.add_axes([31.3 / width, .15 / height, 14.5 / width, 4.1 / height])
     conclusion.set_axis_off()
     conclusion.add_patch(Rectangle((0, 0), 1, 1, transform=conclusion.transAxes,
                                     facecolor="#FAF7EE", edgecolor="#C5AC71"))
     text(conclusion, .012, .97, "TAKEAWAYS", size=24, weight="bold", color=gold)
-    text(conclusion, .012, .82, "RL improves math accuracy and makes correct answers more consistent.\nThe smaller increase in sampled coverage suggests stronger use of existing\nabilities, though it does not rule out new skills. Transfer varies across tasks,\nand a correct final answer alone cannot establish a valid proof.", size=19)
+    text(conclusion, .012, .84, "- RL improves accuracy and answer consistency; transfer varies by task.\n- Reliability gains exceed coverage gains, suggesting sharper existing skills,\n  though new capabilities are not ruled out.\n- More sampled answers cost more; a correct final answer does not prove the reasoning.", size=19)
     text(conclusion, .012, .41, "FUTURE PLAN", size=24, weight="bold", color=gold)
     text(conclusion, .012, .29, "Scale data and training, and compare RL objectives and reward designs\nat matched compute. Test harder problems to separate improved consistency\nfrom new coverage; audit reasoning and inference cost alongside accuracy.", size=19)
 
@@ -447,9 +447,9 @@ def build(source, destination):
     text(case_ax, 0, .98, "EXAMPLE: how the answer changes (held-out MATH)", size=19, weight="bold", color=gold)
     for y, line in zip((.79, .60, .41, .22), (
             r"Find $p(1)$ for a monic quadratic $p$ dividing $F=x^4+6x^2+25$ and $H=3x^4+4x^2+28x+5$.",
-            "Base: searches for common roots but does not reach a numerical answer.",
-            r"GRPO-128 / RFT: choose $p=x^2+2x+5\Rightarrow8$; the factor has the wrong sign.",
-            r"GRPO-512: $3F-H=14(x^2-2x+5)$; hence $p(1)=4$ (correct)."), strict=True):
+            r"RFT: set $y=x^2$, then claims roots $-1\pm2i$ give $p=x^2+2x+5$ and answer 8.",
+            r"GRPO-128: same factor and answer 8; but $H$ has remainder $56x$ upon division by $p$.",
+            r"GRPO-512: $p$ divides $3F-H=14(x^2-2x+5)$, giving $p(1)=4$ (correct)."), strict=True):
         text(case_ax, 0, y, line, size=17)
     for ax in fig.axes:
         if ax.get_title():
